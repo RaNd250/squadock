@@ -1,0 +1,67 @@
+# Verified portable ZIP update — normal-user qualification only
+
+The current machine-wide Program Files client must **not** overwrite its protected
+installation from a normal account. No UAC bypass, ACL weakening, hidden elevated
+helper or Inno change is part of this route. Explicit immutable portable ZIP
+downloads can be verified without modifying any install. The current public Beta6
+lacks the complete payload inventory; a new independently reviewed initial
+portable bootstrap is required. No same-version or older release is applied.
+
+The fixed future normal-owner layout is separate from application settings:
+`%LocalAppData%\SquadockPortable` with `App`, `Maintenance`,
+`PORTABLE-BOOTSTRAP.json`, and `StartupAnchor.json`; user data remains at
+`%LocalAppData%\Squadock`. The app and every managed file/directory are ordinary,
+single-link, exact owner/SYSTEM private ACL, no reparse point/foreign content.
+No arbitrary extracted folder or Program Files is adopted. The separate already
+reviewed standalone `Maintenance\Squadock.PortableMaintenance.exe` is never
+replaced by the app ZIP. It is an exact independent x64 PE product
+`Squadock Portable Maintenance`; its independent reviewed SHA256 is in the
+canonical bootstrap receipt:
+
+```json
+{"InstallId":"<guid>","OwnerSid":"<actual normal account SID>","MaintenanceExeSha256":"<reviewed lowercase sha256>","Baseline":{"Release":{"Version":"2027.1.12.0","Tag":"v2027.1.12.0-beta.6","ReleaseId":123,"AssetId":456,"ArchiveName":"Squadock-2027.1.12.0-Windows-x64-UNSIGNED-BETA.zip","ArchiveSize":123,"ArchiveSha256":"<sha256>","SourceCommit":"<sha40>"},"InventorySha256":"<sha256>"}}
+```
+
+Actual values must come from the verified immutable release transport and
+independently reviewed initial portable bootstrap, not mutable/local guesses.
+Beta6 shown for format only, it lacks required inventory.
+
+Initial canonical `PortableStartupAnchor.Enroll(installId, exactBaseline)` is
+distinct from a transaction. The bootstrap process creates this anchor only
+after actual verified baseline closure. Before a new transaction, prepare an
+exact full target `Target-<transaction Guid N>` from the approved immutable ZIP
+and independently check entire canonical inventory/PE resource/source/version.
+Durably write Pending startup anchor BEFORE publishing exact Prepared
+`ApplyJournal.json`. Crash/missing journal is blocked, never a new enrollment.
+No current files are overwritten. Startup requires exact initial Enrolled +
+positive journal absence + baseline closure, or exact terminal journal/anchor
+and closure; Pending, unknown or missing/torn blocks.
+
+The unwired native `PortableFixedApplyStore.ApplyReviewedAsync` runs only from
+the exact fixed normal maintenance executable with same owner, actual immutable
+release revalidation, actual native global/local maintenance markers and
+all-session client guard. Before every rename verify exact complete managed
+tree (bounded canonical inventory, every file hash/path/ordinary identity/ACL,
+x64 PE product/file/product version and exact BUILD-INFO source/version) and
+positive destination absence. Recheck exact directory ID and full closure after
+individual same-volume MoveFileEx rename. The two renames are NOT one atomic
+transaction; durable canonical phase intent/confirmation ensures pending
+startup blocks after interruption. Never delete previous/rejected content.
+A stopped known failed offline health can restore only exact recorded prior;
+unknown/unconfirmed health retains ownership and requires inspection.
+Terminal journal then actual durable anchor advancement; a crash between stays
+Pending.
+
+Health boundary holds all exact published App files/directories with no-write/
+no-delete sharing and checks actual complete hashes before execution. The
+separate reviewed health runner may only create fixed normal app offline
+self-test children; it passes an actual held exact suspended process handle
+for the narrow all-session exception, which checks actual image, PID, session,
+same normal primary token and no elevation. Any unknown process-tree completion
+blocks finalization. A callback is not proof by itself: actual bounded process
+job/exit proof and native fixture qualification remain required.
+
+This source is not activated or dispatched. The portable initial bootstrap and
+staging/maintenance launcher integration, native standard-user test with actual
+PE/runtime/held process tree, startup guard and restart/recovery QA remain gates.
+Do not enable CanApply or advertise automatic update until these pass.

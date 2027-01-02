@@ -50,7 +50,7 @@ public sealed record PortableStartupAnchor(Guid InstallId,long Revision,Portable
             if(Revision!=1||TerminalJournalRevision is not null||GitHubUpdate.ParseVersion(TransactionTarget.Release.Version)<=GitHubUpdate.ParseVersion(Current.Release.Version))
                 throw new InvalidDataException("Invalid pending portable startup anchor.");
         }
-        else if(Revision!=2||TerminalJournalRevision is <1 or >32||Phase==PortableStartupPhase.Completed&&Current!=TransactionTarget||
+        else if(Revision!=2||TerminalJournalRevision is null or <1 or >32||Phase==PortableStartupPhase.Completed&&Current!=TransactionTarget||
             Phase==PortableStartupPhase.RolledBack&&GitHubUpdate.ParseVersion(Current.Release.Version)>=GitHubUpdate.ParseVersion(TransactionTarget.Release.Version))
             throw new InvalidDataException("Invalid terminal portable startup anchor.");
     }

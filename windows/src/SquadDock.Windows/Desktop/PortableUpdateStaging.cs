@@ -23,7 +23,7 @@ internal static class PortableUpdateStaging
             throw new UnauthorizedAccessException("Explicit eligible immutable portable beta download approval required.");
         var release=new PortableReleaseIdentity(notice.Version.ToString(),notice.Tag,notice.ReleaseId,notice.AssetId,
             notice.ZipName,notice.Size,notice.Sha256,notice.SourceCommit);
-        if(!Program.VerifiedUnelevatedToken()||!Environment.UserInteractive||!OperatingSystem.IsWindows()||
+        if(!PortableNativeStorage.VerifiedNormalInteractiveToken()||!Environment.UserInteractive||!OperatingSystem.IsWindows()||
             !Environment.Is64BitOperatingSystem||!Environment.Is64BitProcess)
             throw new UnauthorizedAccessException("Normal interactive x64 Windows user required.");
         using var identity=WindowsIdentity.GetCurrent();using var process=Process.GetCurrentProcess();
@@ -137,6 +137,19 @@ internal sealed class PortableNativeStorage:IDisposable
     private readonly List<HeldDir> _held;private readonly string _sid;private bool _disposed;
     internal string DirectoryPath{get;}
     private PortableNativeStorage(string directory,string sid,List<HeldDir> held){DirectoryPath=directory;_sid=sid;_held=held;}
+    internal static bool VerifiedNormalInteractiveToken()
+    {
+        try
+        {
+            if(!OperatingSystem.IsWindows()||!Environment.Is64BitOperatingSystem||!Environment.Is64BitProcess||!Environment.UserInteractive)return false;
+            using var identity=WindowsIdentity.GetCurrent();using var process=Process.GetCurrentProcess();
+            return !identity.IsSystem&&process.SessionId!=0&&identity.User is not null&&ValidOwnerSid(identity.User.Value)&&
+                GetTokenInformation(identity.AccessToken,20,out int elevated,sizeof(int),out int returned)&&returned==sizeof(int)&&elevated==0&&
+                !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch(Exception){return false;}
+    }
+    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool GetTokenInformation(SafeAccessTokenHandle token,int field,out int value,int size,out int returned);
     internal static bool ValidOwnerSid(string sid)
     {
         try{var s=new SecurityIdentifier(sid);return s.Value==sid&&s.IsAccountSid()&&!s.IsWellKnown(WellKnownSidType.LocalSystemSid)&&
@@ -163,6 +176,44 @@ internal sealed class PortableNativeStorage:IDisposable
         }
         catch{foreach(var d in held.AsEnumerable().Reverse())d.Handle.Dispose();throw;}
     }
+    // Only the fixed already-provisioned normal-owner portable root; never
+    // adopt an arbitrary extracted folder, Program Files or Squadock user data.
+    internal static PortableNativeStorage OpenFixedPortableRoot(string sid)
+    {
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
+        if(string.IsNullOrWhiteSpace(local)||!Path.IsPathFullyQualified(local)||local.StartsWith(@"\",StringComparison.Ordinal))
+            throw new IOException("Fixed local application data required.");
+        local=Path.TrimEndingDirectorySeparator(Path.GetFullPath(local));string drive=Path.GetPathRoot(local)??"";
+        if(drive.Length==0||new DriveInfo(drive).DriveType!=DriveType.Fixed||string.Equals(local,drive,StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Portable root must be fixed local.");
+        var held=new List<HeldDir>();string root=Path.Combine(local,"SquadockPortable");
+        try
+        {
+            var parents=new Stack<string>();for(DirectoryInfo? d=new(local);d is not null;d=d.Parent)parents.Push(d.FullName);
+            foreach(string parent in parents)held.Add(Pin(parent,false));
+            if(!TrustedParent(ReadAcl(held[^1].Handle),sid))throw new UnauthorizedAccessException("Portable root parent has unexpected write authority.");
+            held.Add(Pin(root,true));
+            var result=new PortableNativeStorage(root,sid,held);result.Verify();return result;
+        }
+        catch{foreach(var d in held.AsEnumerable().Reverse())d.Handle.Dispose();throw;}
+    }
+    internal static SafeFileHandle PinOwnedDirectory(string path,string sid,out FileIdentity identity)
+    {
+        var proof=Pin(path,true);
+        try{identity=proof.Id;VerifyOwnedDirectory(proof.Handle,path,identity,sid);return proof.Handle;}
+        catch{proof.Handle.Dispose();throw;}
+    }
+    internal static void VerifyOwnedDirectory(SafeFileHandle h,string path,FileIdentity id,string sid)
+    {VerifyOrdinary(h,path,id,true,false);if(!ExactPrivate(ReadAcl(h),sid,true))throw new UnauthorizedAccessException("Portable directory ACL differs.");}
+    internal static FileStream OpenOwnedTreeFile(string path,string sid,out FileIdentity identity)
+    {
+        var h=CreateFileW(path,0x80020000,1,IntPtr.Zero,3,0x00200000,IntPtr.Zero);
+        if(h.IsInvalid){int e=Marshal.GetLastWin32Error();h.Dispose();throw new Win32Exception(e,"Portable managed file unavailable.");}
+        try{identity=Identity(h);VerifyOwnedTreeFile(h,path,identity,sid);return new FileStream(h,FileAccess.Read,65536,false);}
+        catch{h.Dispose();throw;}
+    }
+    internal static void VerifyOwnedTreeFile(SafeFileHandle h,string path,FileIdentity id,string sid)
+    {VerifyOrdinary(h,path,id,false,false);if(!ExactPrivate(ReadAcl(h),sid,false))throw new UnauthorizedAccessException("Portable managed file ACL differs.");}
     private static HeldDir Pin(string path,bool isPrivate)
     {
         var h=CreateFileW(path,0x00020080,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);

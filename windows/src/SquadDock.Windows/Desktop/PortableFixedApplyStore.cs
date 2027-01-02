@@ -241,16 +241,7 @@ internal sealed class PortableFixedApplyStore:IPortableDirectoryApplyStore,IDisp
         if(pid==0||!ProcessIdToSessionId(pid,out uint session)||session!=(uint)current.SessionId)return null;
         var path=new System.Text.StringBuilder(32768);uint size=(uint)path.Capacity;
         if(!QueryFullProcessImageNameW(child,0,path,ref size)||size==0||!string.Equals(path.ToString(),exactImage,StringComparison.OrdinalIgnoreCase)||
-            !OpenProcessToken(child,8,out var token))return null;
-        using(token)
-        using(var identity=new WindowsIdentity(token.DangerousGetHandle()))
-        {
-            if(identity.User?.Value!=sid||identity.IsSystem||new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)||
-                !GetTokenInformation(token,8,out int type,sizeof(int),out int n)||n!=sizeof(int)||type!=1||
-                !GetTokenInformation(token,20,out int elevated,sizeof(int),out n)||n!=sizeof(int)||elevated!=0||
-                !GetTokenInformation(token,12,out int tokenSession,sizeof(int),out n)||n!=sizeof(int)||tokenSession!=(int)session||
-                !GetTokenInformation(token,29,out int container,sizeof(int),out n)||n!=sizeof(int)||container!=0)return null;
-        }
+            !PortableNormalTokenProof.Verify(child,sid,session))return null;
         return GetProcessId(child)==pid&&WaitForSingleObject(child,0)==258?pid:null;
     }
     internal static byte[] ReadBounded(Stream file,int maximum){if(file.Length is <1||file.Length>maximum)throw new InvalidDataException("Portable state bounds invalid.");file.Position=0;byte[] b=new byte[(int)file.Length];file.ReadExactly(b);file.Position=0;return b;}
@@ -287,8 +278,6 @@ internal sealed class PortableFixedApplyStore:IPortableDirectoryApplyStore,IDisp
     [DllImport("kernel32.dll")]private static extern uint WaitForSingleObject(SafeProcessHandle process,uint milliseconds);
     [DllImport("kernel32.dll",SetLastError=true)]private static extern bool ProcessIdToSessionId(uint process,out uint session);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process,uint flags,System.Text.StringBuilder path,ref uint size);
-    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool OpenProcessToken(SafeProcessHandle process,uint access,out SafeAccessTokenHandle token);
-    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool GetTokenInformation(SafeAccessTokenHandle token,int field,out int value,int size,out int returned);
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]private struct ProcessEntry
     {public uint Size,Usage,Pid;public UIntPtr Heap;public uint ModuleId,Threads,ParentPid;public int BasePriority;public uint Flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string Exe;}
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]private static extern bool MoveFileExW(string source,string destination,uint flags);

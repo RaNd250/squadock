@@ -257,18 +257,11 @@ internal static class PortableInteractiveHandoff
                     !ProcessIdToSessionId(_pid,out uint session)||session!=_session)return false;
                 var path=new StringBuilder(32768);uint size=(uint)path.Capacity;
                 if(!QueryFullProcessImageNameW(_process,0,path,ref size)||size==0||!string.Equals(path.ToString(),_image,StringComparison.OrdinalIgnoreCase)||
-                    !OpenProcessToken(_process,8,out var token))return false;
-                using(token)
-                using(var identity=new WindowsIdentity(token.DangerousGetHandle()))
-                {
-                    if(identity.User?.Value!=_sid||identity.IsSystem||new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)||
-                        !Int(token,8,1)||!Int(token,20,0)||!Int(token,12,(int)_session)||!Int(token,29,0))return false;
-                }
+                    !PortableNormalTokenProof.Verify(_process,_sid,_session))return false;
                 return kernelPid()==_pid&&GetProcessId(_process)==_pid&&WaitForSingleObject(_process,0)==258;
             }
             catch(Exception){return false;}
         }
-        private static bool Int(SafeAccessTokenHandle token,int field,int expected)=>GetTokenInformation(token,field,out int got,sizeof(int),out int n)&&n==sizeof(int)&&got==expected;
         internal bool CompletedExitZero()=>!_disposed&&!_process.IsInvalid&&!_process.IsClosed&&GetProcessId(_process)==_pid&&
             WaitForSingleObject(_process,0)==0&&GetExitCodeProcess(_process,out uint code)&&code==0;
         internal bool ExitIdentityStillCurrent()=>Verify(()=>checked((uint)Environment.ProcessId));
@@ -283,7 +276,5 @@ internal static class PortableInteractiveHandoff
         [DllImport("kernel32.dll",SetLastError=true)]private static extern bool GetExitCodeProcess(SafeProcessHandle process,out uint code);
         [DllImport("kernel32.dll",SetLastError=true)]private static extern bool ProcessIdToSessionId(uint process,out uint session);
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process,uint flags,StringBuilder path,ref uint size);
-        [DllImport("advapi32.dll",SetLastError=true)]private static extern bool OpenProcessToken(SafeProcessHandle process,uint access,out SafeAccessTokenHandle token);
-        [DllImport("advapi32.dll",SetLastError=true)]private static extern bool GetTokenInformation(SafeAccessTokenHandle token,int field,out int value,int size,out int returned);
     }
 }

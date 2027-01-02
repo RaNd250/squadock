@@ -169,6 +169,7 @@ public sealed partial class MainWindow : Window
         InitializeInteractiveUpdateUi();
         AppWindow.Closing += (_, e) =>
         {
+            if(BlockPortableApplyClose()){e.Cancel=true;return;}
             CancelInteractiveUpdate();
             if (!_reallyClose && _tray?.Available == true)
             {
@@ -361,7 +362,7 @@ public sealed partial class MainWindow : Window
         catch (Exception) { _tray = null; }
     }
     private void RestoreFromTray() { AppWindow.Show(); Activate(); PublishInteractiveUpdateState(); }
-    private void ExitFromTray() { CancelInteractiveUpdate();_reallyClose = true; _audio?.SetLive(false); Close(); }
+    private void ExitFromTray() { if(BlockPortableApplyClose())return;CancelInteractiveUpdate();_reallyClose = true; _audio?.SetLive(false); Close(); }
     private void Overlay_Click(object sender, RoutedEventArgs e)
     {
         if (_overlay is not null) { _overlay.Close(); _overlay = null; OverlayButton.Content = "Show overlay"; return; }
@@ -376,6 +377,7 @@ public sealed partial class MainWindow : Window
     }
     private void PollController()
     {
+        if(_portableApplyFinalizing)return;
         try
         {
             bool pressed = global::Windows.Gaming.Input.Gamepad.Gamepads.Any(g => (g.GetCurrentReading().Buttons & global::Windows.Gaming.Input.GamepadButtons.View) != 0);
@@ -556,6 +558,7 @@ public sealed partial class MainWindow : Window
     private void Silence_Click(object sender, RoutedEventArgs e) { _audio?.SendTestSilence(); UpdateControls(); }
     private async void MuteButton_Click(object sender, RoutedEventArgs e)
     {
+        if(_portableApplyFinalizing){CancelInteractiveUpdate();return;}
         _audio?.StopMic();
         await RunOperation(async () => { await _partyViewModel.MuteAsync(); Log(HistoryAction.MuteMic, HistoryResult.On); });
     }
@@ -664,7 +667,7 @@ public sealed partial class MainWindow : Window
     private async Task PartyTickAsync()
     {
         // Background reads must not put every control into the user-action busy state.
-        if (_polling || _operation || _accountViewModel.IsQrSignInActive || !_accountViewModel.IsBridgeAvailable) return;
+        if (_portableApplyFinalizing || _polling || _operation || _accountViewModel.IsQrSignInActive || !_accountViewModel.IsBridgeAvailable) return;
         _polling = true;
         try
         {
@@ -837,7 +840,7 @@ public sealed partial class MainWindow : Window
         Record(ref _lastPartyState, DiagnosticOperation.PartyState, stage);
     }
 
-    private bool CanUseConversation => !_windowClosed && AppWindow.IsVisible &&
+    private bool CanUseConversation => !_windowClosed && !_portableApplyFinalizing && AppWindow.IsVisible &&
         (AppWindow.Presenter is not OverlappedPresenter p || p.State != OverlappedPresenterState.Minimized) &&
         _conversationForeground && _accountViewModel.IsSignedIn && !_accountViewModel.IsQrSignInActive && _conversationViewModel.IsAvailable;
     private void ClearConversation()
@@ -921,6 +924,7 @@ public sealed partial class MainWindow : Window
     }
     private async Task ConversationTickAsync()
     {
+        if(_portableApplyFinalizing)return;
         if (!CanUseConversation)
         {
             if (_conversationPolling && !_conversationViewModel.IsSending) _conversationViewModel.Cancel();

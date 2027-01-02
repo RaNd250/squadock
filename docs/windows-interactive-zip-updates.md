@@ -33,3 +33,31 @@ Synthetic WinUI QA uses only mock immutable metadata, checks the active voice
 party blocks preparation, leaves that synthetic party, and cancels the explicit
 download confirmation; it performs no network, ZIP download or apply. Core
 unit tests independently exercise all missing/busy/stale local readiness facts.
+
+## Second explicit portable apply consent (gated source)
+
+The verified ZIP remains revealable. A separate Apply app update and close
+Squadock control is visibly unavailable unless the actual reviewed fixed
+portable enrollment/maintenance probe succeeds. That probe is currently hard
+disabled, and Program Files is not eligible. No installer, UAC, or fake
+readiness flag. The download approval is never apply approval.
+
+A future qualified activation requires a distinct default-Cancel second dialog
+after verified full payload inventory, explicitly approving the application-only
+transaction and voluntary exit. The worker consumes only immutable dispatcher
+idle observations with monotonic freshness; no XAML/PSN access from the worker.
+A changed account/session, active party/capture/recording, draft, operation,
+window close or opt-out cancels. After the exact authenticated maintenance
+handoff acknowledges final voluntary intent, the app pauses scheduling normal
+reads and waits briefly for every already-pending read without cancelling
+sends or voice. It closes normally only in the same dispatcher turn after
+fresh affirmative idle and all reads stopped. The helper independently
+requires actual held normal process exit and all clients stopped.
+
+False/ambiguous handoff may have persisted the Pending transaction, so the
+client stays open at least through a conservative 50-second window after
+handoff returns (helper's exact exit window is 45 seconds). No silent reset,
+rollback, retry or forced close; the UI preserves an explicit inspection
+warning. User can close normally after that bounded window, but must inspect
+the pending state before another attempt. Current production activation
+remains false; no portal or installer is launched by this draft.

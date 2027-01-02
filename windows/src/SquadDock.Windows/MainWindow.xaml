@@ -292,6 +292,8 @@
                             <Button x:Name="PrepareVerifiedUpdateButton" Content="Prepare app update..." Visibility="Collapsed" IsEnabled="False" Click="PrepareVerifiedUpdate_Click" />
                             <Button x:Name="CancelVerifiedUpdateButton" Content="Cancel app update" Visibility="Collapsed" Click="CancelVerifiedUpdate_Click" />
                             <Button x:Name="RevealVerifiedUpdateButton" Content="Show verified ZIP in Explorer" Visibility="Collapsed" Click="RevealVerifiedUpdate_Click" />
+                            <Button x:Name="ApplyVerifiedUpdateButton" Content="Apply app update and close Squadock..." Visibility="Collapsed" IsEnabled="False" Click="ApplyVerifiedUpdate_Click" />
+                            <TextBlock x:Name="ApplyVerifiedUpdateStatus" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource PartyCardStyle}">

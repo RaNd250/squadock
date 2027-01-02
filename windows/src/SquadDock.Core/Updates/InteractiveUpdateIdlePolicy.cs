@@ -14,4 +14,15 @@ public static class InteractiveUpdateIdlePolicy
         o.AccountPartyAgree&&o.ExplicitPartyIdle&&o.AudioKnown&&o.AudioIdle&&o.UserOperationIdle&&o.DialogsIdle&&
         o.DraftEmpty&&o.SessionUnchanged&&!o.CancellationRequested&&o.SinceConfirmedBridgePoll>=TimeSpan.Zero&&
         o.SinceConfirmedBridgePoll<=TimeSpan.FromSeconds(5);
+
+    // Local UI exit permission is separate from transaction execution. The
+    // helper independently observes actual app process exit and all clients.
+    public static bool MayVoluntarilyExit(InteractiveUpdateIdleObservation o,bool explicitSecondApproval,
+        bool authenticatedHandoffAcknowledged,bool allPendingReadsStopped)
+        =>explicitSecondApproval&&authenticatedHandoffAcknowledged&&allPendingReadsStopped&&IsIdle(o);
+
+    // Helper's authenticated final exit window is at most 45 seconds. Keep
+    // this client alive conservatively after any ambiguous possible receipt.
+    public static bool HoldUnrelatedCloseAfterAmbiguousHandoff(TimeSpan elapsed)
+        =>elapsed<TimeSpan.Zero||elapsed<TimeSpan.FromSeconds(50);
 }

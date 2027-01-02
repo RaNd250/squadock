@@ -33,4 +33,19 @@ public sealed class InteractiveUpdateIdlePolicyTests
         party.ApplyStatusJson("{\"signed_in\":false,\"party\":{\"stage\":\"live\"}}");
         Assert.False(party.UpdateIdleKnown);
     }
+    [Fact]
+    public void FinalExitNeedsSecondApprovalExactHandoffAndAllPendingReadsStopped()
+    {
+        Assert.True(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle,true,true,true));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle,false,true,true));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle,true,false,true));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle,true,true,false));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle with{SessionUnchanged=false},true,true,true));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle with{AudioIdle=false},true,true,true));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle with{DraftEmpty=false},true,true,true));
+        Assert.False(InteractiveUpdateIdlePolicy.MayVoluntarilyExit(Idle with{CancellationRequested=true},true,true,true));
+        Assert.True(InteractiveUpdateIdlePolicy.HoldUnrelatedCloseAfterAmbiguousHandoff(TimeSpan.FromSeconds(45)));
+        Assert.True(InteractiveUpdateIdlePolicy.HoldUnrelatedCloseAfterAmbiguousHandoff(TimeSpan.FromSeconds(-1)));
+        Assert.False(InteractiveUpdateIdlePolicy.HoldUnrelatedCloseAfterAmbiguousHandoff(TimeSpan.FromSeconds(50)));
+    }
 }

@@ -109,6 +109,24 @@ public sealed class PortableDirectoryTransactionTests
         Assert.Equal(s.Initial,s.ReadJournal());
     }
     [Fact]
+    public async Task InitialPendingAndTerminalStartupAnchorRequireExactClosureAndJournalPresence()
+    {
+        using var s=new Store();var initial=PortableStartupAnchor.Enroll(Guid.NewGuid(),Baseline);
+        Assert.True(initial.MayStart(Baseline,null,true,Baseline,false));
+        Assert.False(initial.MayStart(Baseline,null,false,Baseline,false));
+        Assert.False(initial.MayStart(Baseline,s.Initial,false,Baseline,false));
+        var pending=initial.Prepare(s.Initial);
+        Assert.False(pending.MayStart(Baseline,null,true,Baseline,false));
+        Assert.False(pending.MayStart(Baseline,s.Initial,false,Baseline,false));
+        Assert.Equal(PortableApplyResult.Completed,await new PortableDirectoryTransaction(s).ApplyPreparedAsync(s.Initial,true));
+        var terminal=pending.Complete(s.ReadJournal());
+        Assert.True(terminal.MayStart(Baseline,s.ReadJournal(),false,Target,false));
+        Assert.False(terminal.MayStart(Baseline,null,true,Target,false));
+        Assert.False(terminal.MayStart(Baseline,s.Initial,false,Target,false));
+        Assert.Equal(terminal,PortableStartupAnchorCodec.Decode(PortableStartupAnchorCodec.Encode(terminal)));
+        Assert.Throws<InvalidDataException>(()=>PortableStartupAnchorCodec.Decode(PortableStartupAnchorCodec.Encode(terminal)[..^1]));
+    }
+    [Fact]
     public void CanonicalJournalRejectsChangedOrTornBytes()
     {
         var j=PortableApplyJournal.Prepare(Guid.NewGuid(),Baseline,Target);byte[] b=PortableApplyJournalCodec.Encode(j);

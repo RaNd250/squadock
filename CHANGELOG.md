@@ -1,5 +1,11 @@
 # Squadock changelog
 
+## 2027.1.13.0 — Windows application-update development candidate (unreleased, unsigned)
+
+- Retain the published Beta 6 conversations, party/voice, account and startup controls, and the exact native PSN bridge.
+- Add a separate, explicit user-approved preparation of newer immutable GitHub portable ZIP releases: pinned repository/asset/commit identity, exact SHA-256 and full managed-file inventory. Mutable or missing-trust releases stay manual-link-only. The ordinary startup check can still be disabled.
+- A verified ZIP preparation does not install or overwrite application files, start an installer, close a party, or claim Authenticode signing. App-only transaction/rollback and protected Program Files application remain development gates, and no new public release is published.
+
 ## 2027.1.12.0 — [Windows Beta 6 (published, unsigned)](https://github.com/RaNd250/squadock/releases/tag/v2027.1.12.0-beta.6)
 
 - Reorganize existing PSN conversations in a compact grouped/direct sidebar, selected-message timeline with real sender/timestamps and provider avatars, and separate active voice-party controls. Preserve selected thread, draft and bounded in-memory history through tab switches; refresh only while the chat view is visible, back off on failures and never automatically resend. Sign-out/account changes clear the cache.

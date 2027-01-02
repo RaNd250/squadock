@@ -73,11 +73,10 @@ $program = Replace-Exact $program 'Require(await Child(App(),"--qa-startup-check
 $program = Replace-Exact $program 'Require(await Child(App(),"--qa-handoff")==0,"Actual A authenticated handoff/voluntary exit failed.");' 'TraceHandoff("controller-before-handoff-child");Require(await Child(App(),"--qa-handoff")==0,"Actual A authenticated handoff/voluntary exit failed.");TraceHandoff("controller-handoff-child-exited");'
 $program = Replace-Exact $program 'await WaitTerminalHandoff();' 'TraceHandoff("controller-before-terminal-wait");await WaitTerminalHandoff();TraceHandoff("controller-terminal-observed");'
 $program = Replace-Exact $program 'Require(PortableInteractiveHandoff.MayOfferApply(),"Actual authenticated handoff gate not offered.");' 'TraceHandoff("app-entry");Require(PortableInteractiveHandoff.MayOfferApply(),"Actual authenticated handoff gate not offered.");TraceHandoff("app-gate-accepted");'
-$program = Replace-Exact $program 'using var stage=await PortableUpdateStaging.StageAsync(client,notice,A,true);' 'TraceHandoff("app-before-stage");using var stage=await PortableUpdateStaging.StageAsync(client,notice,A,true);TraceHandoff("app-stage-complete");'
+$program = Replace-Exact $program '                using var stage=await PortableUpdateStaging.StageAsync(client,notice,A,true);' '                TraceHandoff("app-before-stage");using var stage=await PortableUpdateStaging.StageAsync(client,notice,A,true);TraceHandoff("app-stage-complete");'
 $program = Replace-Exact $program 'return await PortableInteractiveHandoff.RunMaintenanceAsync(args,PortableOfflineHealth.ProbeAsync);' 'TraceHandoff("maintenance-entry");int rc=await PortableInteractiveHandoff.RunMaintenanceAsync(args,PortableOfflineHealth.ProbeAsync);TraceHandoff("maintenance-returned-"+rc.ToString(System.Globalization.CultureInfo.InvariantCulture));return rc;'
 [IO.File]::WriteAllText((Resolve-Path $programPath),$program,[Text.UTF8Encoding]::new($false))
 $runner = [IO.File]::ReadAllText((Resolve-Path $runnerPath)).Replace("`r`n","`n")
-$runner = Replace-Exact $runner '        $transformed = $original.Replace($needle,' ('        $transformed = $original.Replace($needle,') # explicitly assert source anchor below
 $needle = '        $transformed = $original.Replace($needle,''using var client=global::Program.CreateHandoffClient();'')'
 $runner = Replace-Exact $runner $needle ($needle + "`n" + '        $transformed = Add-PhaseMarkers $transformed')
 $files = @'
@@ -86,7 +85,7 @@ $files = @'
         $trace = Join-Path $root ('qa-' + $role + '-phase.txt')
         [IO.File]::WriteAllText($trace,'')
         $fileAcl = [Security.AccessControl.FileSecurity]::new()
-        $fileAcl.SetSecurityDescriptorSddlForm(('D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x13019f;;;' + $sid + ')'))
+        $fileAcl.SetSecurityDescriptorSddlForm(('D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x12019f;;;' + $sid + ')'))
         Set-Acl -LiteralPath $trace -AclObject $fileAcl
         $traceSeen[$role] = 0
     }
@@ -105,7 +104,8 @@ $files = @'
         }
     }
 '@
-$runner = Replace-Exact $runner '    $handoff = ' ($files + "`n" + '    $handoff = ')
+$emptyHandoff = '    $handoff = ' + "''"
+$runner = Replace-Exact $runner $emptyHandoff ($files + "`n" + $emptyHandoff)
 $runner = Replace-Exact $runner '    try { $process = [Diagnostics.Process]::Start($psi) }' '    Write-Host "QA outer: before genuine standard-user process start"; try { $process = [Diagnostics.Process]::Start($psi); Write-Host "QA outer: actual controller started" }'
 $old = @'
     if (-not $process.WaitForExit(600000)) { throw 'Actual portable QA timed out; leave uncertain operation untouched in disposable VM.' }
@@ -124,7 +124,7 @@ $new = @'
     Write-Host ($stdout.GetAwaiter().GetResult())
     Write-Host ($stderr.GetAwaiter().GetResult())
 '@
-$runner = Replace-Exact $runner $old.TrimEnd("`n").TrimEnd("`r") $new.TrimEnd("`n").TrimEnd("`r")
+$runner = Replace-Exact $runner $old.Replace("`r`n","`n").TrimEnd("`n") $new.Replace("`r`n","`n").TrimEnd("`n")
 # No account deletion during this single diagnostic: VM destroys the isolated
 # private profile and uncertain processes after completion; no forced close.
 $runner = Replace-Exact $runner '        if ($process.HasExited -and $created) { Remove-LocalUser -Name $user }' '        Write-Host "QA outer: leaving disposable account and process untouched for VM teardown"'

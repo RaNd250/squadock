@@ -287,7 +287,11 @@
                             <Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdates_Click" />
                             <Button x:Name="UpdateReleasePageButton" Content="Open release page" Click="OpenUpdateRelease_Click" Visibility="Collapsed" />
                             <TextBlock x:Name="UpdateStatusText" Text="Not checked yet." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="Check only. Automatic installation is disabled until release signing and installer trust are configured." TextWrapping="Wrap" Opacity="0.8" />
+                            <TextBlock Text="Updates use a complete application ZIP, not an installer. GitHub immutable-release digest verifies the downloaded bytes, not a publisher signature. Application-only apply requires a separately verified portable installation; Program Files is not modified." TextWrapping="Wrap" Opacity="0.8" />
+                            <TextBlock x:Name="VerifiedUpdateNotes" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <Button x:Name="PrepareVerifiedUpdateButton" Content="Prepare app update..." Visibility="Collapsed" IsEnabled="False" Click="PrepareVerifiedUpdate_Click" />
+                            <Button x:Name="CancelVerifiedUpdateButton" Content="Cancel app update" Visibility="Collapsed" Click="CancelVerifiedUpdate_Click" />
+                            <Button x:Name="RevealVerifiedUpdateButton" Content="Show verified ZIP in Explorer" Visibility="Collapsed" Click="RevealVerifiedUpdate_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource PartyCardStyle}">

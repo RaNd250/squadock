@@ -22,6 +22,10 @@ internal sealed class WindowsPartyAudio : IDisposable
     private string? _recordingStartError;
     public bool CanRecord { get { lock (_playbackGate) return CanRecordLocked() && (_recording is null || _recording.IsCompleted); } }
     public bool RecordingActive { get { lock (_playbackGate) return _recording?.IsActive == true; } }
+    // Include pending recording finalization and a held capture device even
+    // if callbacks have stopped; not just the visible recording/capture icons.
+    internal bool UpdateAudioIdle { get { lock (_playbackGate) return !_live && !_capture.Active &&
+        _input is null && _output is null && (_recording is null || _recording.IsCompleted); } }
     public string RecordingStatus
     {
         get

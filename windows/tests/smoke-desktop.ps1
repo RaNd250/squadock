@@ -315,9 +315,26 @@ try {
         @($updateCheck)[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         $next = [version]$ExpectedVersion
         $expectedNext = "$($next.Major).$($next.Minor).$($next.Build + 1).0"
-        $null = Wait-Until { By-Name $root "Version $expectedNext Beta 1 is available on GitHub. Automatic installation is disabled until release signing and installer trust are configured." } 'fixture release status'
-        $null = Wait-Until { By-Name $root 'Check only. Automatic installation is disabled until release signing and installer trust are configured.' } 'unsigned install is not enabled'
-        Write-Host 'PASS: update check mock status and explicit startup opt-out/re-enable'
+        $null = Wait-Until { By-Name $root "Version $expectedNext Beta 1 is available on GitHub. An immutable full ZIP is eligible for explicit download and verification." } 'fixture release status'
+        $null = Wait-Until { By-Name $root 'Synthetic QA release notes - no network or app update.' } 'plain fixture release notes'
+        $prepare = @(Wait-Until { By-Name $root 'Prepare app update...' } 'fixture ZIP review button')[0]
+        if ($prepare.Current.IsEnabled) { throw 'App ZIP preparation must be blocked by an active voice party.' }
+        if (By-Name $root 'Show verified ZIP in Explorer') { throw 'ZIP was exposed before any user-approved download.' }
+        Select-Nav $root 'Party & Friends'
+        Scroll-Party 0
+        Invoke-Name $root 'Leave'
+        $null = Wait-Until { By-Name $root 'No active party.' } 'fixture party ended before update'
+        Select-Nav $root 'Settings'
+        $prepare = Wait-Until {
+            foreach ($button in (By-Name $root 'Prepare app update...')) { if ($button.Current.IsEnabled) { return $button } }
+        } 'affirmative idle ZIP preparation'
+        $prepare.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $null = Wait-Until { Visible-Name $root 'Download verified application ZIP?' } 'explicit ZIP approval dialog'
+        $null = Wait-Until { Visible-Name $root 'Download and verify ZIP' } 'manual download button'
+        Invoke-Name $root 'Cancel'
+        $null = Wait-Until { By-Name $root 'App update preparation cancelled. No app changes.' } 'explicit cancellation'
+        if (By-Name $root 'Show verified ZIP in Explorer') { throw 'ZIP appeared after user cancellation.' }
+        Write-Host 'PASS: read-only update check, live party blocks preparation, explicit idle download approval can be cancelled; no network or app changes'
         $debugCheck = Wait-Until { By-Name $root 'Enable debug logging for this session' } 'debug logging opt-in'
         $debugToggle = @($debugCheck)[0].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
         if ($debugToggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { throw 'Debug logging must default OFF' }

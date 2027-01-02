@@ -85,6 +85,11 @@ public sealed class PartyViewModel : ViewModelBase
     public bool IsLive { get => _isLive; private set => Set(ref _isLive, value); }
     public bool IsBusy { get => _busy; private set => Set(ref _busy, value); }
     public bool StatusKnown { get => _statusKnown; private set => Set(ref _statusKnown, value); }
+    // Only the parsed authoritative null / explicitly left state; failed or
+    // malformed party status must not be interpreted as update-safe idle.
+    public bool UpdateIdleKnown=>StatusKnown && !InParty && !IsLive && !AwaitingParty &&
+        PartyId is null && Stage is "" or "left";
+    public bool StatusSignedIn=>_signedInStatus;
     public string Stage { get => _stage; private set => Set(ref _stage, value); }
     public bool AwaitingParty => _awaitingPartyUntil > DateTimeOffset.UtcNow;
     public bool CanInvite => _verifiedInviteStatus && StatusKnown && _signedInStatus && InParty && !string.IsNullOrWhiteSpace(PartyId) && IsActivePartyStage(Stage);

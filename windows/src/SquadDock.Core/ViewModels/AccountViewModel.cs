@@ -81,6 +81,7 @@ public sealed class AccountViewModel : ViewModelBase
     private readonly AccountHeroState _hero = new();
     private AccountIdentity? _identity;
     private bool _isSignedIn;
+    private bool _statusKnown;
     private string _statusMessage;
 
     private bool _isQrSignInActive;
@@ -110,6 +111,8 @@ public sealed class AccountViewModel : ViewModelBase
     }
 
     public bool IsBridgeAvailable { get; }
+    // Affirmative parsed bridge snapshot; constructor fallbacks are not proof.
+    public bool StatusKnown { get=>_statusKnown; private set=>Set(ref _statusKnown,value); }
 
     public bool IsSignedIn
     {
@@ -184,6 +187,7 @@ public sealed class AccountViewModel : ViewModelBase
         using JsonDocument? document = TryParseBridgeStatus(statusJson);
         if (document is null || !IsBool(document.RootElement, "signed_in"))
         {
+            StatusKnown=false;
             _hero.Clear(); Identity = null;
             IsSignedIn = false;
             StatusMessage = "Bridge loaded; account status unavailable.";
@@ -194,6 +198,7 @@ public sealed class AccountViewModel : ViewModelBase
         Identity = _hero.Identity;
         IsSignedIn = signedIn;
         StatusMessage = BuildStatusMessage();
+        StatusKnown=true;
     }
 
     public async Task RefreshAsync()
@@ -224,6 +229,7 @@ public sealed class AccountViewModel : ViewModelBase
                 // than leaving the UI claiming a stale signed-in status.
             }
         }).ConfigureAwait(true);
+        StatusKnown=false; // local sign-out fallback is not fresh bridge proof
         _hero.Clear(); Identity = null;
         IsSignedIn = false;
         ClearStoredTokens();

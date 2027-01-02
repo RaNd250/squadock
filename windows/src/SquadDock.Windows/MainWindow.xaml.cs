@@ -151,7 +151,7 @@ public sealed partial class MainWindow : Window
         _accountViewModel.PropertyChanged += (_, _) => UpdateAccountUi();
         _partyViewModel.PropertyChanged += (_, _) => UpdatePartyUi();
         _friendsViewModel.PropertyChanged += (_, _) => UpdateFriendsUi();
-        _conversationViewModel.PropertyChanged += (_, _) => UpdateConversationUi();
+        _conversationViewModel.PropertyChanged += (_, _) => {UpdateConversationUi();PublishInteractiveUpdateState();};
 
         SetCompactStartupSize();
         UpdateAccountUi();
@@ -166,8 +166,10 @@ public sealed partial class MainWindow : Window
         _controllerTimer.Start();
         _conversationTimer.Tick += async (_, _) => await ConversationTickAsync();
         _conversationTimer.Start();
+        InitializeInteractiveUpdateUi();
         AppWindow.Closing += (_, e) =>
         {
+            CancelInteractiveUpdate();
             if (!_reallyClose && _tray?.Available == true)
             {
                 StopVoiceRecording();
@@ -178,6 +180,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _windowClosed = true;
+            CloseInteractiveUpdateUi();
             _conversationViewModel.Dispose();
             AvatarView.ResetCache();
             ConversationInput.Text = string.Empty;
@@ -244,7 +247,7 @@ public sealed partial class MainWindow : Window
             if (!enabled)
             {
                 _startupCheckCancellation?.Cancel();
-                UpdateNoticeBanner.IsOpen = false;
+                CancelInteractiveUpdate();UpdateNoticeBanner.IsOpen = false;
             }
             UpdateStatusText.Text = enabled ? "Startup checks enabled. No updates will be downloaded." : "Startup checks disabled.";
         }
@@ -254,8 +257,9 @@ public sealed partial class MainWindow : Window
 
     private async Task CheckUpdatesAsync(bool startup = false)
     {
-        if (_checkingUpdate || _windowClosed || (startup && !_updatePreference.Enabled)) return;
+        if (_checkingUpdate || _interactiveUpdateBusy || _windowClosed || (startup && !_updatePreference.Enabled)) return;
         _checkingUpdate = true;
+        ResetVerifiedUpdateNotice();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_updateLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         if (startup) _startupCheckCancellation = timeout;
@@ -271,21 +275,17 @@ public sealed partial class MainWindow : Window
             await Task.Yield();
             var installed = GitHubUpdate.ParseVersion(_runningVersion);
             var next = new Version(installed.Major, installed.Minor, installed.Build + 1, 0);
-            var result = new UpdateCheck(UpdateStatus.NewPublicWindowsRelease, next, null,
-                new Uri($"https://github.com/{GitHubUpdate.Repository}/releases/tag/v{next}-beta.1"), 1);
+            var tag=$"v{next}-beta.1";
+            var result=new InteractiveReleaseNotice(next,1,tag,123,456,
+                $"Squadock-{next}-Windows-x64-UNSIGNED-BETA.zip",1000,new string('a',64),true,
+                new Uri($"https://github.com/{GitHubUpdate.Repository}/releases/tag/{tag}"),
+                "Synthetic QA release notes - no network or app update.",new string('b',40));
 #else
-            using var updater = new GitHubUpdate();
-            var result = await updater.ProbePublicAsync(_runningVersion, timeout.Token);
+            using var updater=new InteractiveUpdateClient();
+            var result=await updater.ProbeAsync(_runningVersion,timeout.Token);
 #endif
             if (_windowClosed || (startup && !_updatePreference.Enabled)) return;
-            UpdateStatusText.Text = result.Message;
-            _updateReleasePage = result.ReleasePage;
-            if (_updateReleasePage is not null)
-            {
-                UpdateReleasePageButton.Visibility = Visibility.Visible;
-                UpdateNoticeBanner.Message = result.Message;
-                UpdateNoticeBanner.IsOpen = startup;
-            }
+            SetVerifiedUpdateNotice(result,startup);
             DebugWrite(DiagnosticOperation.UpdateCheck, DiagnosticOutcome.Succeeded);
         }
         catch (OperationCanceledException) when (_windowClosed || (startup && !_updatePreference.Enabled))
@@ -301,7 +301,7 @@ public sealed partial class MainWindow : Window
         {
             if (startup) _startupCheckCancellation = null;
             _checkingUpdate = false;
-            if (!_windowClosed) CheckUpdatesButton.IsEnabled = true;
+            if (!_windowClosed) {CheckUpdatesButton.IsEnabled = true;PublishInteractiveUpdateState();}
         }
     }
 
@@ -360,8 +360,8 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception) { _tray = null; }
     }
-    private void RestoreFromTray() { AppWindow.Show(); Activate(); }
-    private void ExitFromTray() { _reallyClose = true; _audio?.SetLive(false); Close(); }
+    private void RestoreFromTray() { AppWindow.Show(); Activate(); PublishInteractiveUpdateState(); }
+    private void ExitFromTray() { CancelInteractiveUpdate();_reallyClose = true; _audio?.SetLive(false); Close(); }
     private void Overlay_Click(object sender, RoutedEventArgs e)
     {
         if (_overlay is not null) { _overlay.Close(); _overlay = null; OverlayButton.Content = "Show overlay"; return; }
@@ -669,6 +669,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await _accountViewModel.RefreshAsync(); await _partyViewModel.RefreshAsync();
+            RecordInteractiveUpdatePoll();
             if (!_accountViewModel.IsSignedIn)
             {
                 if (_accountViewModel.StatusMessage == "Signed out." && (_friendsViewModel.Friends.Count > 0 || _friendsViewModel.Invitations.Count > 0)) _friendsViewModel.Clear();
@@ -746,7 +747,7 @@ public sealed partial class MainWindow : Window
         content.Children.Add(list);
         var dialog = new ContentDialog { XamlRoot = Nav.XamlRoot, Title = "Invite friends", Content = content, PrimaryButtonText = "Send invitations", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false };
         list.SelectionChanged += (_, _) => { int count = list.SelectedItems.Count; dialog.IsPrimaryButtonEnabled = count > 0; dialog.PrimaryButtonText = count > 0 ? $"Send {count} invitation(s)" : "Send invitations"; };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowUpdateTrackedDialogAsync(dialog) != ContentDialogResult.Primary) return;
         FriendInfo[] selected = list.SelectedItems.OfType<FriendInfo>().ToArray();
         if (_partyViewModel.PartyId != confirmedParty) { InviteResultText.Visibility = Visibility.Visible; InviteResultText.Text = "Party changed; select friends again."; return; }
         await RunOperation(async () =>
@@ -766,7 +767,7 @@ public sealed partial class MainWindow : Window
             if (invitation.Kind == "game")
             {
                 var dialog = new ContentDialog { XamlRoot = Nav.XamlRoot, Title = "Join game?", Content = "This sends the selected invitation to your linked console.", PrimaryButtonText = "Join game", CloseButtonText = "Cancel" };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                if (await ShowUpdateTrackedDialogAsync(dialog) != ContentDialogResult.Primary) return;
             }
             if (invitation.Kind == "party")
                 await EnterPartyAsync(HistoryAction.AcceptPartyInvite, () => _friendsViewModel.AcceptInvitationAsync(invitation));
@@ -775,7 +776,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ClearStoredTokensButton_Click(object sender, RoutedEventArgs e) { ClearConversation(); _accountViewModel.ClearStoredTokens(); Log(HistoryAction.ClearSession, HistoryResult.Requested); }
+    private void ClearStoredTokensButton_Click(object sender, RoutedEventArgs e) { CancelInteractiveUpdate();ClearConversation(); _accountViewModel.ClearStoredTokens(); Log(HistoryAction.ClearSession, HistoryResult.Requested); }
     private void Log(HistoryAction action, HistoryResult result, int? count = null)
     {
         _history.Add(action, result, count); RefreshHistoryUi();
@@ -940,7 +941,7 @@ public sealed partial class MainWindow : Window
             else okay = true;
             _conversationDue = DateTimeOffset.UtcNow.AddSeconds(okay ? 20 : 60);
         }
-        finally { _conversationPolling = false; }
+        finally { _conversationPolling = false;PublishInteractiveUpdateState(); }
     }
     private async void RefreshConversations_Click(object sender, RoutedEventArgs e)
     {
@@ -958,7 +959,7 @@ public sealed partial class MainWindow : Window
     }
     private async void RefreshThread_Click(object sender, RoutedEventArgs e) { if (CanUseConversation) { _conversationDue = DateTimeOffset.UtcNow.AddSeconds(20); await _conversationViewModel.RefreshSelectedAsync(); } }
     private async void LoadOlder_Click(object sender, RoutedEventArgs e) { if (CanUseConversation) { _conversationDue = DateTimeOffset.UtcNow.AddSeconds(20); await _conversationViewModel.LoadOlderAsync(); } }
-    private void ConversationInput_Changed(object sender, TextChangedEventArgs e) => UpdateConversationUi();
+    private void ConversationInput_Changed(object sender, TextChangedEventArgs e) {UpdateConversationUi();PublishInteractiveUpdateState();}
     private void ConversationInput_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != global::Windows.System.VirtualKey.Enter) return;
@@ -1129,5 +1130,6 @@ public sealed partial class MainWindow : Window
         InviteFriendsButton.IsEnabled = party && _partyViewModel.CanInvite && _friendsViewModel.Friends.Count > 0;
         InviteHintText.Text = !_partyViewModel.StatusKnown ? "Waiting for confirmed party status." : !_partyViewModel.CanInvite ? "Create or join a party and wait for its ID." : _friendsViewModel.Friends.Count == 0 ? "Refresh friends to invite someone." : "Choose one or more friends, then send the invitations.";
         AcceptSelectedButton.IsEnabled = signedIn && !_operation && InvitationsList.SelectedItem is InvitationInfo { Joining: "joinable" } invitation && (invitation.Kind == "game" || (party && !_partyViewModel.InParty && invitation.Kind == "party"));
+        PublishInteractiveUpdateState();
     }
 }

@@ -57,8 +57,7 @@ public partial class App : Application
         _window.Activate();
         _window.InitializeTray();
 
-        _ = _accountViewModel.RefreshAsync();
-        _ = _partyViewModel.RefreshAsync();
+        _ = _window.TrackInitialUpdateReadsAsync();
         // Friends/invitations refresh only on explicit user action.
     }
 

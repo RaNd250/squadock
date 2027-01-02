@@ -62,6 +62,26 @@ jobs:
         shell: pwsh
         run: ./windows/tests/Squadock.PortableHealth.Qa/Run-HostedStandardUser.ps1 -ConfirmDisposableHostedVm
 
+  portable-apply-standard-user-qa:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [success, rollback]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Actual disposable normal-user portable A/B replacement and rollback (inert app payload)
+        shell: pwsh
+        run: ./windows/tests/Squadock.PortableApply.Qa/Run-HostedPortableApply.ps1 -ConfirmDisposableHostedVm -Scenario '${{ matrix.scenario }}'
+
   build-test-package:
     runs-on: windows-latest
     timeout-minutes: 30

@@ -235,10 +235,7 @@ public sealed partial class MainWindow
             // No installer/elevation; Pending may require owner inspection.
             var dialog=new ContentDialog{XamlRoot=Nav.XamlRoot,Title="Apply verified app update?",
                 Content=new TextBlock{TextWrapping=TextWrapping.Wrap,Text=
-                    $"{ReleaseLabel(staged.Notice)}
-{staged.Inspection.Files.Count()} verified application files.
-
-"+
+                    $"{ReleaseLabel(staged.Notice)}\n{staged.Inspection.Files.Count()} verified application files.\n\n"+
                     "Replace only the fixed portable application payload after Squadock voluntarily exits. Account data is not part of the update. A signed publisher certificate is not established by the GitHub digest. If preparation is interrupted, the portable transaction may need inspection before another attempt. Continue only when finished with voice, chats and recording."},
                 PrimaryButtonText="Apply and exit Squadock",CloseButtonText="Cancel",DefaultButton=ContentDialogButton.Close};
             explicitApproval=await dialog.ShowAsync()==ContentDialogResult.Primary;

@@ -29,12 +29,14 @@ try {
     function Publish-Fixture([string]$role,[string]$dir,[string]$name) {
         $out = Join-Path $root $dir
         if (Test-Path -LiteralPath $out) { throw 'Fixture role already exists.' }
-        dotnet publish (Join-Path $PSScriptRoot 'Squadock.PortableApply.Qa.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false "-p:QaRole=$role" -o $out
+        $single = if ($role -in @('A','B','BFail')) {'false'} else {'true'}
+        dotnet publish (Join-Path $PSScriptRoot 'Squadock.PortableApply.Qa.csproj') -c Release -r win-x64 --self-contained true "-p:PublishSingleFile=$single" "-p:IncludeNativeLibrariesForSelfExtract=$single" -p:DebugType=None -p:DebugSymbols=false "-p:QaRole=$role" -o $out
         if ($LASTEXITCODE -ne 0) { throw ('Fixture build failed: ' + $role) }
         $file = Join-Path $out $name
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw ('Missing fixture role: ' + $role) }
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($file)
         if ($role -in @('A','B','BFail')) {
+            if ((Get-Item -LiteralPath $file).Length -gt 16777216) { throw 'Fixture apphost violates existing 16 MiB parser bound.' }
             $version = if ($role -eq 'A') {'2099.1.1.0'} else {'2099.1.2.0'}
             if ($info.ProductName -cne 'Squadock' -or $info.FileVersion -cne $version -or $info.ProductVersion -cne $version) { throw 'App fixture version/product PE resources differ.' }
         } elseif ($role -eq 'Maintenance' -and $info.ProductName -cne 'Squadock Portable Maintenance') { throw 'Maintenance fixture product PE resource differs.' }

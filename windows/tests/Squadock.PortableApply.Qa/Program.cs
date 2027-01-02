@@ -23,12 +23,26 @@ internal static class Program
     static PortableStartupAnchor Anchor()=>PortableStartupAnchorCodec.Decode(File.ReadAllBytes(Path.Combine(Root(),PortableFixedApplyStore.AnchorName)));
     static byte[] Package(string image,string version,string commit)
     {
-        var members=new Dictionary<string,byte[]>(StringComparer.Ordinal)
+        // Match actual production package layout: small x64 native apphost
+        // plus complete self-contained runtime closure, not giant single-file
+        // PE. Every emitted file is included; strict parser limits unchanged.
+        string root=Path.GetDirectoryName(Path.GetFullPath(image))!;
+        var members=new SortedDictionary<string,byte[]>(StringComparer.Ordinal);
+        var aliases=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(string directory in Directory.EnumerateDirectories(root,"*",SearchOption.AllDirectories))
+            Require((File.GetAttributes(directory)&FileAttributes.ReparsePoint)==0,"Fixture publish contains reparse directory.");
+        foreach(string path in Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories))
         {
-            [PortablePayloadArchive.ExecutableName]=File.ReadAllBytes(image),
-            [PortablePayloadArchive.BuildInfoName]=Encoding.UTF8.GetBytes("SQUADOCK QA ONLY — NOT FOR DISTRIBUTION\nVersion: "+version+"\nCommit: "+commit+"\n"),
-            ["Assets/inert-marker.txt"]=Encoding.UTF8.GetBytes("Inert QA "+version+"\n")
-        };
+            Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Fixture publish contains reparse file.");
+            string name=Path.GetRelativePath(root,path).Replace(Path.DirectorySeparatorChar,'/');
+            Require(aliases.Add(name),"Case-aliased published fixture path.");
+            members.Add(name,File.ReadAllBytes(path));
+        }
+        Require(members.ContainsKey(PortablePayloadArchive.ExecutableName),"Native apphost missing.");
+        foreach(string metadata in new[]{PortablePayloadArchive.BuildInfoName,PortablePayloadArchive.InventoryName,"Assets/inert-marker.txt"})
+            Require(aliases.Add(metadata),"Fixture metadata would overwrite a published file.");
+        members.Add(PortablePayloadArchive.BuildInfoName,Encoding.UTF8.GetBytes("SQUADOCK QA ONLY - NOT FOR DISTRIBUTION\nVersion: "+version+"\nCommit: "+commit+"\n"));
+        members.Add("Assets/inert-marker.txt",Encoding.UTF8.GetBytes("Inert QA "+version+"\n"));
         members[PortablePayloadArchive.InventoryName]=Encoding.UTF8.GetBytes(string.Concat(members.OrderBy(x=>x.Key,StringComparer.Ordinal).Select(x=>Digest(x.Value)+"  "+x.Key+"\n")));
         using var output=new MemoryStream();
         using(var z=new ZipArchive(output,ZipArchiveMode.Create,true))

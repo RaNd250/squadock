@@ -81,6 +81,65 @@ internal static class Program
         }
     }
     static InteractiveUpdateClient Client(Fixture fixture)=>(InteractiveUpdateClient)typeof(InteractiveUpdateClient).GetConstructor(BindingFlags.NonPublic|BindingFlags.Instance,null,[typeof(HttpMessageHandler)],null)!.Invoke([fixture]);
+#if QA_AUTHENTICATED_HANDOFF
+    // Only the disposable qualification assembly contains this source bridge.
+    // The independently prepared CI bundle is fixed ProgramData + canonical
+    // random fixture suffix, read-only to the real standard-user token.
+    static string Marker()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SquadockPortable-QA-Handoff-source.txt");
+    internal static string HandoffBundle()
+    {
+        Require(PortableNativeStorage.VerifiedNormalInteractiveToken(),"Actual standard-user fixture required.");
+        using var owner=WindowsIdentity.GetCurrent();
+        var lines=File.ReadAllLines(Marker());
+        Require(lines.Length==2&&owner.User?.Value==lines[0],"Fixture marker owner differs.");
+        string bundle=lines[1],parent=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        string name=Path.GetFileName(bundle);
+        Require(Path.IsPathFullyQualified(bundle)&&Path.GetFullPath(bundle)==bundle&&Path.GetDirectoryName(bundle)==parent&&
+            name.StartsWith("Squadock-Apply-QA-",StringComparison.Ordinal)&&Guid.TryParseExact(name["Squadock-Apply-QA-".Length..],"N",out _)&&Directory.Exists(bundle),"Fixture mock source path differs.");
+        return bundle;
+    }
+    internal static InteractiveUpdateClient CreateHandoffClient()=>Client(new Fixture(HandoffBundle(),false));
+    internal static bool HandoffGate()
+    {
+        try
+        {
+            _=HandoffBundle();
+            string image=Environment.ProcessPath??"";
+            return string.Equals(image,App(),StringComparison.OrdinalIgnoreCase)||string.Equals(image,Maintenance(),StringComparison.OrdinalIgnoreCase);
+        }
+        catch(Exception){return false;}
+    }
+    static async Task WaitTerminalHandoff()
+    {
+        var deadline=DateTime.UtcNow.AddMinutes(6);
+        while(DateTime.UtcNow<deadline)
+        {
+            try
+            {
+                var j=Journal();var a=Anchor();
+                if(j.Terminal&&a.Phase!=PortableStartupPhase.Pending)
+                {
+                    bool running=false;
+                    foreach(var proc in Process.GetProcessesByName("Squadock.PortableMaintenance"))
+                    {
+                        using(proc)
+                        {
+                            if(!proc.HasExited)
+                            {
+                                string? image=proc.MainModule?.FileName;
+                                if(image is null||string.Equals(image,Maintenance(),StringComparison.OrdinalIgnoreCase))running=true;
+                            }
+                        }
+                    }
+                    if(!running)return;
+                }
+            }
+            catch(IOException){} // atomic journal replacement in progress
+            await Task.Delay(250);
+        }
+        throw new TimeoutException("Authenticated maintenance did not produce confirmed terminal journal/anchor and exit; leave disposable state untouched.");
+    }
+#endif
     static async Task<int> Child(string exe,params string[] args)
     {
         var psi=new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)!,RedirectStandardOutput=true,RedirectStandardError=true};
@@ -104,6 +163,20 @@ internal static class Program
 #endif
             if(args.SequenceEqual(["--qa-startup-check"]))return PortableQualificationPreparation.MayStartFixedPortable()?0:13;
 #if QA_APP_A
+            #if QA_AUTHENTICATED_HANDOFF
+            if(args.SequenceEqual(["--qa-handoff"]))
+            {
+                Require(PortableInteractiveHandoff.MayOfferApply(),"Actual authenticated handoff gate not offered.");
+                using var client=CreateHandoffClient();var notice=(await client.ProbeAsync(A))!;
+                Require(notice.CanDownload&&!string.IsNullOrEmpty(notice.ReleaseNotes),"Exact nonempty approved release notes required.");
+                using var stage=await PortableUpdateStaging.StageAsync(client,notice,A,true);
+                Require(!await PortableInteractiveHandoff.PrepareAndLaunchAsync(client,stage,false,()=>true),"Handoff without second approval accepted.");
+                Require(await PortableInteractiveHandoff.PrepareAndLaunchAsync(client,stage,true,()=>true),"Actual authenticated pipe handshake not accepted.");
+                var journal=Journal();
+                Require(journal.Phase==PortableApplyPhase.Prepared&&journal.ReviewedReleaseNotes==notice.ReleaseNotes&&Anchor().Phase==PortableStartupPhase.Pending&&!PortableQualificationPreparation.MayStartFixedPortable(),"Durable reviewed pending state differs.");
+                Console.WriteLine("Authenticated same-user pipe accepted; actual A exits voluntarily.");return 0;
+            }
+#else
             if(args.Length==2&&args[0]=="--qa-prepare")
             {
                 Require(PortableQualificationPreparation.MayStartFixedPortable(),"Exact initial app startup blocked.");
@@ -114,20 +187,30 @@ internal static class Program
                 Console.WriteLine("Prepared exact B; app A exits voluntarily.");return 0;
             }
 #endif
+#endif
             return 2;
 #elif QA_MAINTENANCE
+#if QA_AUTHENTICATED_HANDOFF
+            return await PortableInteractiveHandoff.RunMaintenanceAsync(args,PortableOfflineHealth.ProbeAsync);
+#else
             if(args.Length!=2||args[0]!="--qa-apply")return 2;
             var reviewed=Journal();Require(reviewed.Phase==PortableApplyPhase.Prepared,"Expected durable Prepared transaction.");
             var target=new Fixture(args[1],false);using var transport=Client(target);var approved=(await transport.ProbeAsync(A))!;
             var result=await PortableFixedApplyStore.ApplyReviewedAsync(transport,approved,reviewed,true,PortableOfflineHealth.ProbeAsync);
             Require(target.BinaryRequests==0,"Maintenance unexpectedly downloaded another ZIP.");Console.WriteLine("Actual native fixed apply result: "+result+"; offline health phase="+PortableHealthProcess.LastDiagnostic);
             return result switch{PortableApplyResult.Completed=>0,PortableApplyResult.RolledBack=>10,_=>20};
+#endif
 #else
             if(args.Length!=4||args[0]!="--qa-scenario"||args[2] is not ("success" or "rollback"))return 2;
             using var user=WindowsIdentity.GetCurrent();
             if(!PortableNativeStorage.VerifiedNormalInteractiveToken()||user.IsSystem||user.User?.Value!=args[3])
             {Console.Error.WriteLine("BLOCKED: no genuine normal interactive user.");return 77;}
             string bundle=Path.GetFullPath(args[1]);
+#if QA_AUTHENTICATED_HANDOFF
+            using(var fs=new FileStream(Marker(),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {using var writer=new StreamWriter(fs,new UTF8Encoding(false));writer.WriteLine(user.User!.Value);writer.WriteLine(bundle);}
+            Require(HandoffBundle()==bundle,"Independent fixture input marker differs.");
+#endif
             Require(!Directory.Exists(Root())&&!File.Exists(Root()),"Fixture root must be positively absent.");
             string maintenanceSource=Path.Combine(bundle,"Maintenance","Squadock.PortableMaintenance.exe");
             string independentDigest=File.ReadAllText(Path.Combine(bundle,"Maintenance.sha256")).Trim();
@@ -137,11 +220,18 @@ internal static class Program
             {var anchor=await PortableQualificationPreparation.BootstrapReviewedAsync(client,stage,Before,true,exe,independentDigest);Require(anchor.Phase==PortableStartupPhase.Enrolled&&anchor.Current==stage.Inspection.Proof,"Actual reviewed bootstrap differed.");}
             Require(Digest(File.ReadAllBytes(App()))==Digest(File.ReadAllBytes(Path.Combine(bundle,"A","Squadock.Windows.exe"))),"Baseline executable mismatch.");
             Require(await Child(App(),"--qa-startup-check")==0,"Initial startup gate blocked.");
+#if QA_AUTHENTICATED_HANDOFF
+            Require(await Child(App(),"--qa-handoff")==0,"Actual A authenticated handoff/voluntary exit failed.");
+            await WaitTerminalHandoff();
+            var pending=Journal();bool success=args[2]=="success";
+            Require(!string.IsNullOrEmpty(pending.ReviewedReleaseNotes),"Approved nonempty release notes lost across exact IPC.");
+#else
             Require(await Child(App(),"--qa-prepare",bundle)==0,"Actual A prepare did not exit successfully.");
             var pending=Journal();Require(pending.Phase==PortableApplyPhase.Prepared&&Anchor().Phase==PortableStartupPhase.Pending,"No durable pending transaction.");
             Require(await Child(App(),"--qa-startup-check")==13,"Pending startup did not reject.");
             int rc=await Child(Maintenance(),"--qa-apply",bundle);bool success=args[2]=="success";
             Require(rc==(success?0:10),"Actual maintenance outcome differed.");
+#endif
             var final=Journal();Require(final.Phase==(success?PortableApplyPhase.Completed:PortableApplyPhase.RolledBack),"Wrong durable terminal journal.");
             var anchorFinal=Anchor();Require(anchorFinal.Current==(success?pending.Target:pending.Baseline)&&anchorFinal.Phase!=PortableStartupPhase.Pending,"Wrong durable terminal anchor.");
             Require(Digest(File.ReadAllBytes(App()))==Digest(File.ReadAllBytes(Path.Combine(bundle,success?"B":"A","Squadock.Windows.exe"))),"Published/rolled back exact executable differs.");
@@ -150,6 +240,9 @@ internal static class Program
             Require(File.ReadAllText(App()+":Zone.Identifier").Contains("ZoneId=3",StringComparison.Ordinal),"Internet zone lost.");
             Require(await Child(App(),"--qa-startup-check")==0,"Exact terminal startup gate blocked.");
             Require(await Child(Path.Combine(preserved,PortablePayloadArchive.ExecutableName),"--qa-startup-check")==13,"Historical/rejected app startup not blocked.");
+            #if QA_AUTHENTICATED_HANDOFF
+            Console.WriteLine("PASS actual same-user authenticated pipe dispatcher, nonempty release-note binding and exact voluntary app exit.");
+#endif
             Console.WriteLine("PASS actual standard-user full-directory "+args[2]+": native prepare, exit, fixed maintenance, health, terminal journal/anchor, retained exact tree, startup gate.");return 0;
 #endif
         }

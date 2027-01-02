@@ -1,4 +1,4 @@
-param([switch]$ConfirmDisposableHostedVm,[Parameter(Mandatory)][ValidateSet("success","rollback")][string]$Scenario)
+param([switch]$ConfirmDisposableHostedVm,[switch]$AuthenticatedHandoff,[Parameter(Mandatory)][ValidateSet("success","rollback")][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 if (-not $ConfirmDisposableHostedVm -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows -or -not [Environment]::Is64BitProcess) {
     throw 'QA provisioning only on explicitly selected disposable GitHub-hosted Windows x64.'
@@ -26,11 +26,26 @@ try {
     $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetSecurityDescriptorSddlForm(('D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;' + $sid + ')'))
     Set-Acl -LiteralPath $root -AclObject $acl
+    $handoff = ''
+    if ($AuthenticatedHandoff) {
+        # Only the disposable fixture copy replaces the real network client
+        # construction with an independent, bounded, in-memory fake. Actual
+        # pipe framing, peer proof, process launch, closure and apply unchanged.
+        $source = Join-Path $PSScriptRoot '../../src/SquadDock.Windows/Desktop/PortableInteractiveHandoff.cs'
+        $original = [IO.File]::ReadAllText($source)
+        $needle = 'using var client=new InteractiveUpdateClient();'
+        if ([regex]::Matches($original,[regex]::Escape($needle)).Count -ne 1) { throw 'Exact handoff fixture injection point changed.' }
+        $transformed = $original.Replace($needle,'using var client=global::Program.CreateHandoffClient();')
+        $handoff = Join-Path $root 'PortableInteractiveHandoff.Qa.cs'
+        [IO.File]::WriteAllText($handoff,$transformed,[Text.UTF8Encoding]::new($false))
+        Write-Host ('QA handoff source sha256=' + (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant())
+        Write-Host ('QA handoff transformed source sha256=' + (Get-FileHash -LiteralPath $handoff -Algorithm SHA256).Hash.ToLowerInvariant())
+    }
     function Publish-Fixture([string]$role,[string]$dir,[string]$name) {
         $out = Join-Path $root $dir
         if (Test-Path -LiteralPath $out) { throw 'Fixture role already exists.' }
         $single = if ($role -in @('A','B','BFail')) {'false'} else {'true'}
-        dotnet publish (Join-Path $PSScriptRoot 'Squadock.PortableApply.Qa.csproj') -c Release -r win-x64 --self-contained true "-p:PublishSingleFile=$single" "-p:IncludeNativeLibrariesForSelfExtract=$single" -p:DebugType=None -p:DebugSymbols=false "-p:QaRole=$role" -o $out
+        dotnet publish (Join-Path $PSScriptRoot 'Squadock.PortableApply.Qa.csproj') -c Release -r win-x64 --self-contained true "-p:PublishSingleFile=$single" "-p:IncludeNativeLibrariesForSelfExtract=$single" -p:DebugType=None -p:DebugSymbols=false "-p:QaRole=$role" "-p:QaHandoffSource=$handoff" -o $out
         if ($LASTEXITCODE -ne 0) { throw ('Fixture build failed: ' + $role) }
         $file = Join-Path $out $name
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw ('Missing fixture role: ' + $role) }

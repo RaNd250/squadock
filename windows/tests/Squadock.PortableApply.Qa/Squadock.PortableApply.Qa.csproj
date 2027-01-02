@@ -12,8 +12,10 @@
   <DefineConstants Condition="'$(QaRole)'=='B'">$(DefineConstants);QA_APP_B</DefineConstants>
   <DefineConstants Condition="'$(QaRole)'=='BFail'">$(DefineConstants);QA_APP_B;QA_HEALTH_FAILURE</DefineConstants>
   <DefineConstants Condition="'$(QaRole)'=='Maintenance'">$(DefineConstants);QA_MAINTENANCE</DefineConstants>
+  <DefineConstants Condition="'$(QaHandoffSource)'!=''">$(DefineConstants);QA_AUTHENTICATED_HANDOFF</DefineConstants>
  </PropertyGroup>
  <ItemGroup>
+  <Compile Include="$(QaHandoffSource)" Link="PortableInteractiveHandoff.Qa.cs" Condition="'$(QaHandoffSource)'!=''" />
   <ProjectReference Include="../../src/SquadDock.Core/SquadDock.Core.csproj" />
   <Compile Include="../../src/SquadDock.Windows/Desktop/PortableUpdateStaging.cs" Link="PortableUpdateStaging.cs" />
   <Compile Include="../../src/SquadDock.Windows/Desktop/PortableFixedApplyStore.cs" Link="PortableFixedApplyStore.cs" />

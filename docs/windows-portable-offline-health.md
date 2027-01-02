@@ -37,7 +37,7 @@ fixed root; never real Squadock, no PSN, audio, browser, network or installer.
 ```powershell
 dotnet build windows/tests/Squadock.PortableHealth.Qa
 $env:SQUADOCK_DISPOSABLE_PORTABLE_QA='1'
-& windows/tests/Squadock.PortableHealth.Qa/bin/Debug/net8.0-windows/Squadock.PortableHealth.Qa.exe --disposable-test
+& windows/tests/Squadock.PortableHealth.Qa/bin/Debug/net8.0-windows/Squadock.PortableHealth.Qa.exe --disposable-test ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
 Remove-Item Env:SQUADOCK_DISPOSABLE_PORTABLE_QA
 ```
 
@@ -48,3 +48,22 @@ and cancellation after resume with retained unknown state/no retry. Last case
 intentionally leaves its isolated root for inspection; no forced kill. A real
 native portable-store transaction, actual normal app closure/offline health and
 rollback qualification are still required before production dispatch.
+
+The hosted Windows qualification entry point is
+windows/tests/Squadock.PortableHealth.Qa/Run-HostedStandardUser.ps1
+-ConfirmDisposableHostedVm, on an explicitly selected github-hosted runner.
+It builds/publishes the fixed inert harness to private CI-only storage, creates
+a fresh actual local standard user with an ephemeral unlogged random password,
+uses Windows normal logon with loaded profile, verifies the exact expected SID
+in the real process, and reports blocked 77 if no real interactive normal
+session. No admin/elevated substitute. On successful/stopped harness exit it
+removes the fixture account and its own private CI payload; no traversal of user
+profile. If the harness is still running/unknown, it leaves it alone rather
+than force-killing any process; the disposable VM is discarded.
+
+PortableOfflineHealth.ProbeAsync is the typed store callback; it independently
+reverifies the held exact PortableManagedClosure before, between, and after the
+two fixed commands in addition to the native store's real maintenance/journal/
+all-session boundary. It retains no arbitrary path/command API. The store owns
+the closure and retains it on Unconfirmed. ProductionQualified remains false
+until independently qualified real portable transaction/health/rollback runs.

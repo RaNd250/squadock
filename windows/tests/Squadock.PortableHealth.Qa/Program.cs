@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 using SquadDock.Core.Updates;
 using SquadDock.Windows.Desktop;
@@ -33,7 +34,9 @@ if(exactChild)
     if(args.Length==0)return 0; // inert voluntary relaunch
     return 99;
 }
-if(args is not ["--disposable-test"]||Environment.GetEnvironmentVariable("SQUADOCK_DISPOSABLE_PORTABLE_QA")!="1")return 99;
+if(args.Length!=2||args[0]!="--disposable-test"||Environment.GetEnvironmentVariable("SQUADOCK_DISPOSABLE_PORTABLE_QA")!="1")return 99;
+using(var identity=WindowsIdentity.GetCurrent())
+    if(identity.User?.Value!=args[1])return 77; // exact fresh fixture owner, never admin substitute
 static void Require(bool good,string description)
 {if(!good)throw new InvalidOperationException(description);Console.WriteLine("PASS "+description);}
 Require(PortableHealthProcess.Argument(PortableHealthProcess.TestKind.Managed)=="--self-test","fixed managed offline command");
@@ -113,7 +116,7 @@ try
     File.WriteAllText(control,"hold");
     using var cancel=new CancellationTokenSource();
     bool TriggerCancellation(Microsoft.Win32.SafeHandles.SafeProcessHandle? child,CancellationToken ct)
-    {if(child is not null)cancel.CancelAfter(TimeSpan.FromMilliseconds(800));return Boundary(child,ct);}
+    {bool okay=Boundary(child,ct);if(child is not null&&okay)cancel.CancelAfter(TimeSpan.FromMilliseconds(1000));return okay;}
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Native,owner,TriggerCancellation,cancel.Token)==PortableHealthResult.Unconfirmed,
         "resumed health cancellation is unconfirmed, no forced termination");
     Require(PortableHealthProcess.HasUnconfirmed,"uncertain native handles retained");

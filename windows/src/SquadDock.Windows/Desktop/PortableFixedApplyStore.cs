@@ -51,7 +51,7 @@ internal sealed class PortableFixedApplyStore:IPortableDirectoryApplyStore,IDisp
         CancellationToken ct=default)
     {
         if(!explicitApproval||independentlyQualifiedHealth is null||exactPrepared.Phase!=PortableApplyPhase.Prepared||
-            !Matches(approved,exactPrepared.Target.Release)||!await client.ReverifyAsync(approved,exactPrepared.Baseline.Release.Version,ct).ConfigureAwait(false))
+            !Matches(approved,exactPrepared.Target.Release)||approved.ReleaseNotes!=exactPrepared.ReviewedReleaseNotes||!await client.ReverifyAsync(approved,exactPrepared.Baseline.Release.Version,ct).ConfigureAwait(false))
             return PortableApplyResult.Blocked;
         using var store=Open(exactPrepared,independentlyQualifiedHealth,ct);
         // Reconfirm immutable release after obtaining native ownership; no
@@ -142,7 +142,7 @@ internal sealed class PortableFixedApplyStore:IPortableDirectoryApplyStore,IDisp
     {
         VerifyMaintenance();using var file=_root.OpenRead(JournalPath);
         var head=PortableApplyJournalCodec.Decode(ReadBounded(file,PortableApplyJournalCodec.MaxBytes));
-        if(head.TransactionId!=_reviewed.TransactionId||head.Baseline!=_reviewed.Baseline||head.Target!=_reviewed.Target)
+        if(head.TransactionId!=_reviewed.TransactionId||head.Baseline!=_reviewed.Baseline||head.Target!=_reviewed.Target||head.ReviewedReleaseNotes!=_reviewed.ReviewedReleaseNotes)
             throw new UnauthorizedAccessException("Portable journal identity changed.");
         var anchor=ReadAnchor();
         if(anchor!=_pendingAnchor&&(!head.Terminal||anchor!=_pendingAnchor.Complete(head)))
@@ -154,7 +154,7 @@ internal sealed class PortableFixedApplyStore:IPortableDirectoryApplyStore,IDisp
     public void CommitJournal(PortableApplyJournal expected,PortableApplyJournal next)
     {
         if(!VerifyIdleMaintenance()||ReadJournal()!=expected||ReadAnchor()!=_pendingAnchor||next.TransactionId!=expected.TransactionId||
-            next.Baseline!=expected.Baseline||next.Target!=expected.Target||next.Revision!=expected.Revision+1)
+            next.Baseline!=expected.Baseline||next.Target!=expected.Target||next.ReviewedReleaseNotes!=expected.ReviewedReleaseNotes||next.Revision!=expected.Revision+1)
             throw new UnauthorizedAccessException("Portable journal commit identity changed.");
         ReplaceState(JournalName,PortableApplyJournalCodec.Encode(next),PortableApplyJournalCodec.MaxBytes,
             ()=>ReadJournal()==expected&&ReadAnchor()==_pendingAnchor);

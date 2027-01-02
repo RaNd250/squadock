@@ -102,7 +102,7 @@ internal static class PortableQualificationPreparation
         using var current=PortableManagedClosure.Open(app,receipt.Baseline,sid,ct);
         using var maintenance=OpenMaintenance(root,receipt,sid,ct);
         if(!await client.ReverifyAsync(target.Notice,receipt.Baseline.Release.Version,ct).ConfigureAwait(false))throw new UnauthorizedAccessException("Approved immutable target changed.");
-        var journal=PortableApplyJournal.Prepare(Guid.NewGuid(),receipt.Baseline,target.Inspection.Proof);
+        var journal=PortableApplyJournal.Prepare(Guid.NewGuid(),receipt.Baseline,target.Inspection.Proof,target.Notice.ReleaseNotes);
         string targetName="Target-"+journal.TransactionId.ToString("N");string path=Path.Combine(root.DirectoryPath,targetName);
         ExtractExact(root,path,target,sid,ct);using var staged=PortableManagedClosure.Open(path,journal.Target,sid,ct);
         current.VerifyFresh(ct);maintenance.Verify();staged.VerifyFresh(ct);

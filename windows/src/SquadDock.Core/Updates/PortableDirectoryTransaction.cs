@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace SquadDock.Core.Updates;
@@ -17,16 +19,17 @@ public enum PortableApplyResult { Completed,RolledBack,NeedsInspection,Blocked }
 /// These records are not a trust boundary against a compromised normal account;
 /// native adapter must reverify full tree and immutable release at every gate.</summary>
 public sealed record PortableApplyJournal(Guid TransactionId,long Revision,PortablePayloadProof Baseline,
-    PortablePayloadProof Target,PortableApplyPhase Phase)
+    PortablePayloadProof Target,PortableApplyPhase Phase,string ReviewedReleaseNotes="")
 {
-    public static PortableApplyJournal Prepare(Guid id,PortablePayloadProof baseline,PortablePayloadProof target)
+    public static PortableApplyJournal Prepare(Guid id,PortablePayloadProof baseline,PortablePayloadProof target,string reviewedReleaseNotes="")
     {
-        var record=new PortableApplyJournal(id,0,baseline,target,PortableApplyPhase.Prepared);record.Validate();return record;
+        var record=new PortableApplyJournal(id,0,baseline,target,PortableApplyPhase.Prepared,reviewedReleaseNotes);record.Validate();return record;
     }
+    [JsonIgnore] public string ReviewNotesSha256=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ReviewedReleaseNotes))).ToLowerInvariant();
     internal void Validate()
     {
         Baseline.Validate();Target.Validate();
-        if(TransactionId==Guid.Empty||Revision is <0 or >32||!Enum.IsDefined(Phase)||
+        if(TransactionId==Guid.Empty||Revision is <0 or >32||!Enum.IsDefined(Phase)||!InteractiveUpdateClient.AreCanonicalReviewNotes(ReviewedReleaseNotes)||
             GitHubUpdate.ParseVersion(Target.Release.Version)<=GitHubUpdate.ParseVersion(Baseline.Release.Version)||
             Target.Release.ReleaseId==Baseline.Release.ReleaseId||Target.Release.AssetId==Baseline.Release.AssetId)
             throw new InvalidDataException("Invalid portable transaction identity.");
@@ -59,7 +62,8 @@ public sealed record PortableApplyJournal(Guid TransactionId,long Revision,Porta
 /// previous versions and block startup on missing/torn/pending state.</summary>
 public static class PortableApplyJournalCodec
 {
-    public const int MaxBytes=16*1024;
+    // 4096 UTF-16 code units can occupy 24 KiB canonical escaped JSON.
+    public const int MaxBytes=64*1024;
     private static readonly JsonSerializerOptions Options=new(){MaxDepth=5,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow};
     public static byte[] Encode(PortableApplyJournal journal)
     {

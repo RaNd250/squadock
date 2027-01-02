@@ -10,7 +10,7 @@ public enum PortableStartupPhase { Enrolled,Pending,Completed,RolledBack }
 /// compromised account. The fixed host must independently verify actual receipt,
 /// exact app tree and native state files, not infer trust from absence alone.</summary>
 public sealed record PortableStartupAnchor(Guid InstallId,long Revision,PortableStartupPhase Phase,
-    PortablePayloadProof Current,Guid? TransactionId,PortablePayloadProof? TransactionTarget,long? TerminalJournalRevision)
+    PortablePayloadProof Current,Guid? TransactionId,PortablePayloadProof? TransactionTarget,long? TerminalJournalRevision,string? ReviewedNotesSha256=null)
 {
     public static PortableStartupAnchor Enroll(Guid id,PortablePayloadProof exactBaseline)
     {
@@ -21,7 +21,7 @@ public sealed record PortableStartupAnchor(Guid InstallId,long Revision,Portable
         Validate();prepared.Validate();
         if(Phase!=PortableStartupPhase.Enrolled||prepared.Phase!=PortableApplyPhase.Prepared||prepared.Revision!=0||prepared.Baseline!=Current)
             throw new InvalidOperationException("Exact enrolled baseline must precede new prepared portable transaction.");
-        var result=this with{Revision=checked(Revision+1),Phase=PortableStartupPhase.Pending,TransactionId=prepared.TransactionId,TransactionTarget=prepared.Target};result.Validate();return result;
+        var result=this with{Revision=checked(Revision+1),Phase=PortableStartupPhase.Pending,TransactionId=prepared.TransactionId,TransactionTarget=prepared.Target,ReviewedNotesSha256=prepared.ReviewNotesSha256};result.Validate();return result;
     }
     public PortableStartupAnchor Complete(PortableApplyJournal terminal)
     {
@@ -32,18 +32,18 @@ public sealed record PortableStartupAnchor(Guid InstallId,long Revision,Portable
             Current=current,TerminalJournalRevision=terminal.Revision};result.Validate();return result;
     }
     public bool MatchesPending(PortableApplyJournal journal)=>Phase==PortableStartupPhase.Pending&&TransactionId==journal.TransactionId&&
-        TransactionTarget==journal.Target&&Current==journal.Baseline;
+        TransactionTarget==journal.Target&&Current==journal.Baseline&&ReviewedNotesSha256==journal.ReviewNotesSha256;
     internal void Validate()
     {
         Current.Validate();
         if(InstallId==Guid.Empty||Revision is <0 or >2||!Enum.IsDefined(Phase))throw new InvalidDataException("Invalid portable startup anchor.");
         if(Phase==PortableStartupPhase.Enrolled)
         {
-            if(Revision!=0||TransactionId is not null||TransactionTarget is not null||TerminalJournalRevision is not null)
+            if(Revision!=0||TransactionId is not null||TransactionTarget is not null||TerminalJournalRevision is not null||ReviewedNotesSha256 is not null)
                 throw new InvalidDataException("Invalid enrolled baseline startup anchor.");
             return;
         }
-        if(TransactionId is null||TransactionId==Guid.Empty||TransactionTarget is null)throw new InvalidDataException("Missing portable transaction anchor.");
+        if(TransactionId is null||TransactionId==Guid.Empty||TransactionTarget is null||ReviewedNotesSha256 is not {Length:64}||!ReviewedNotesSha256.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f'))throw new InvalidDataException("Missing portable transaction anchor.");
         TransactionTarget.Validate();
         if(Phase==PortableStartupPhase.Pending)
         {
@@ -66,7 +66,7 @@ public sealed record PortableStartupAnchor(Guid InstallId,long Revision,Portable
             if(journalPositivelyAbsent||exactJournal is null)return false;
             exactJournal.Validate();
             return exactJournal.Terminal&&exactJournal.TransactionId==TransactionId&&exactJournal.Target==TransactionTarget&&
-                exactJournal.Baseline==enrolledReceiptBaseline&&exactJournal.Revision==TerminalJournalRevision&&exactJournal.StartupIdentity==Current&&
+                exactJournal.Baseline==enrolledReceiptBaseline&&exactJournal.ReviewNotesSha256==ReviewedNotesSha256&&exactJournal.Revision==TerminalJournalRevision&&exactJournal.StartupIdentity==Current&&
                 (Phase==PortableStartupPhase.Completed)==(exactJournal.Phase==PortableApplyPhase.Completed);
         }
         catch(Exception){return false;}

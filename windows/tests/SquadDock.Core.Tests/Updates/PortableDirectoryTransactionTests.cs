@@ -135,4 +135,32 @@ public sealed class PortableDirectoryTransactionTests
         Assert.Throws<InvalidDataException>(()=>PortableApplyJournalCodec.Decode(b[..^4]));
         Assert.Throws<InvalidDataException>(()=>PortableApplyJournal.Prepare(Guid.NewGuid(),Target,Baseline));
     }
+    [Fact]
+    public void ReviewedReleaseNotesAreDurableAndBoundToPendingAndTerminalAnchor()
+    {
+        string notes="Reviewed change: \u03b1\u03b2\u03b3\nSecond line\twith tab";
+        var journal=PortableApplyJournal.Prepare(Guid.NewGuid(),Baseline,Target,notes);
+        var decoded=PortableApplyJournalCodec.Decode(PortableApplyJournalCodec.Encode(journal));
+        Assert.Equal(notes,decoded.ReviewedReleaseNotes);
+        var enrolled=PortableStartupAnchor.Enroll(Guid.NewGuid(),Baseline);
+        var pending=enrolled.Prepare(decoded);
+        Assert.True(pending.MatchesPending(decoded));
+        Assert.False(pending.MatchesPending(decoded with{ReviewedReleaseNotes=""}));
+        Assert.Equal(pending,PortableStartupAnchorCodec.Decode(PortableStartupAnchorCodec.Encode(pending)));
+        var terminal=decoded with{Phase=PortableApplyPhase.Completed,Revision=8};
+        var completed=pending.Complete(terminal);
+        Assert.True(completed.MayStart(Baseline,terminal,false,Target,false));
+        Assert.False(completed.MayStart(Baseline,terminal with{ReviewedReleaseNotes="Other notes"},false,Target,false));
+        Assert.Throws<InvalidOperationException>(()=>pending.Complete(terminal with{ReviewedReleaseNotes="Other notes"}));
+    }
+    [Fact]
+    public void ReviewedNotesBoundAndCanonicalPlainTextAreEnforced()
+    {
+        string longest=new string('\u03b1',4096);
+        var journal=PortableApplyJournal.Prepare(Guid.NewGuid(),Baseline,Target,longest);
+        Assert.Equal(journal,PortableApplyJournalCodec.Decode(PortableApplyJournalCodec.Encode(journal)));
+        foreach(string invalid in new[]{longest+"x","a\rb","hidden\u202e","c\u0000d","\ud800"})
+            Assert.Throws<InvalidDataException>(()=>PortableApplyJournal.Prepare(Guid.NewGuid(),Baseline,Target,invalid));
+    }
+
 }

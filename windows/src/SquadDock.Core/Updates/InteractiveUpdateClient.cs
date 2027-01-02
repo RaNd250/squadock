@@ -72,8 +72,7 @@ public sealed class InteractiveUpdateClient : IDisposable
     private static bool IsEligibleMetadata(InteractiveReleaseNotice? notice)
     {
         if(notice is null||notice.Version is null||notice.Tag is null||notice.ReleaseId<=0||notice.AssetId<=0||
-            notice.Size is <1 or >MaxZipBytes||!IsDigest(notice.Sha256)||notice.ReleaseNotes is null||
-            notice.ReleaseNotes.Length>MaxNotes||notice.ReleasePage is null)return false;
+            notice.Size is <1 or >MaxZipBytes||!IsDigest(notice.Sha256)||!AreCanonicalReviewNotes(notice.ReleaseNotes)||notice.ReleasePage is null)return false;
         return CanonicalTag(notice.Tag,notice.BetaNumber.HasValue,out var version,out var beta)&&version==notice.Version&&beta==notice.BetaNumber&&
             notice.ZipName==CanonicalZip(notice.Version,notice.BetaNumber.HasValue)&&notice.ReleasePage.OriginalString==PageUri(notice.Tag).OriginalString;
     }
@@ -315,6 +314,7 @@ public sealed class InteractiveUpdateClient : IDisposable
         }
         return(id,name,size,sha);
     }
+    internal static bool AreCanonicalReviewNotes(string? notes)=>notes is not null&&notes.Length<=MaxNotes&&PlainNotes(notes)==notes;
     private static string PlainNotes(string raw)
     {
         var result=new StringBuilder(Math.Min(raw.Length,MaxNotes));

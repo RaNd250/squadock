@@ -148,7 +148,7 @@ internal static class PortableInteractiveHandoff
         private PreparedContext(PortableNativeStorage root,PortableManagedClosure app,PortableManagedClosure target,
             PortableQualificationPreparation.HeldMaintenance maintenance,PortableFixedApplyStore.BootstrapReceipt receipt,
             PortableStartupAnchor anchor,PortableApplyJournal journal)
-        {_root=root;_app=app;_target=target;_maintenance=maintenance;_receipt=receipt;_anchor=anchor;Journal=journal;Notice=ToNotice(journal.Target.Release);}
+        {_root=root;_app=app;_target=target;_maintenance=maintenance;_receipt=receipt;_anchor=anchor;Journal=journal;Notice=ToNotice(journal.Target.Release,journal.ReviewedReleaseNotes);}
         internal static PreparedContext Open(bool requireApp,PortableApplyJournal? exact,CancellationToken ct)
         {
             if(!PortableNativeStorage.VerifiedNormalInteractiveToken())throw new UnauthorizedAccessException();
@@ -185,11 +185,11 @@ internal static class PortableInteractiveHandoff
         }
         private static PortableApplyJournal ReadJournal(PortableNativeStorage root)
         {using var file=root.OpenRead(Path.Combine(root.DirectoryPath,PortableFixedApplyStore.JournalName));return PortableApplyJournalCodec.Decode(PortableFixedApplyStore.ReadBounded(file,PortableApplyJournalCodec.MaxBytes));}
-        private static InteractiveReleaseNotice ToNotice(PortableReleaseIdentity id)
+        private static InteractiveReleaseNotice ToNotice(PortableReleaseIdentity id,string reviewedNotes)
         {
             int beta=int.Parse(id.Tag[(id.Tag.LastIndexOf('.')+1)..],System.Globalization.CultureInfo.InvariantCulture);
             return new(GitHubUpdate.ParseVersion(id.Version),beta,id.Tag,id.ReleaseId,id.AssetId,id.ArchiveName,id.ArchiveSize,id.ArchiveSha256,true,
-                new Uri($"https://github.com/{GitHubUpdate.Repository}/releases/tag/{id.Tag}"),"",id.SourceCommit);
+                new Uri($"https://github.com/{GitHubUpdate.Repository}/releases/tag/{id.Tag}"),reviewedNotes,id.SourceCommit);
         }
         public void Dispose(){if(_disposed)return;_disposed=true;_maintenance.Dispose();_target.Dispose();_app.Dispose();_root.Dispose();}
     }

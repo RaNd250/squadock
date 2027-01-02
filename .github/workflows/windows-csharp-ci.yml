@@ -46,6 +46,22 @@ jobs:
         shell: pwsh
         run: ./windows/tests/Squadock.PortableStage.Qa/Run-HostedStandardUser.ps1 -ConfirmDisposableHostedVm
 
+  portable-health-standard-user-qa:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Actual disposable Windows standard-user health and inert relaunch
+        shell: pwsh
+        run: ./windows/tests/Squadock.PortableHealth.Qa/Run-HostedStandardUser.ps1 -ConfirmDisposableHostedVm
+
   build-test-package:
     runs-on: windows-latest
     timeout-minutes: 30

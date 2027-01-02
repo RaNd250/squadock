@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <TargetFramework>net8.0-windows</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><PlatformTarget>x64</PlatformTarget>
+  <AssemblyName>Squadock.PortableApply.Qa</AssemblyName><Product>Squadock Portable Apply Qualification Fixture</Product>
+  <Version>2099.1.1.0</Version>
+  <Version Condition="'$(QaRole)'=='B' or '$(QaRole)'=='BFail'">2099.1.2.0</Version>
+  <AssemblyName Condition="'$(QaRole)'=='A' or '$(QaRole)'=='B' or '$(QaRole)'=='BFail'">Squadock.Windows</AssemblyName>
+  <Product Condition="'$(QaRole)'=='A' or '$(QaRole)'=='B' or '$(QaRole)'=='BFail'">Squadock</Product>
+  <AssemblyName Condition="'$(QaRole)'=='Maintenance'">Squadock.PortableMaintenance</AssemblyName><Product Condition="'$(QaRole)'=='Maintenance'">Squadock Portable Maintenance</Product>
+  <FileVersion>$(Version)</FileVersion><AssemblyVersion>$(Version)</AssemblyVersion><InformationalVersion>$(Version)</InformationalVersion><IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  <DefineConstants Condition="'$(QaRole)'=='A'">$(DefineConstants);QA_APP_A</DefineConstants>
+  <DefineConstants Condition="'$(QaRole)'=='B'">$(DefineConstants);QA_APP_B</DefineConstants>
+  <DefineConstants Condition="'$(QaRole)'=='BFail'">$(DefineConstants);QA_APP_B;QA_HEALTH_FAILURE</DefineConstants>
+  <DefineConstants Condition="'$(QaRole)'=='Maintenance'">$(DefineConstants);QA_MAINTENANCE</DefineConstants>
+ </PropertyGroup>
+ <ItemGroup>
+  <ProjectReference Include="../../src/SquadDock.Core/SquadDock.Core.csproj" />
+  <Compile Include="../../src/SquadDock.Windows/Desktop/PortableUpdateStaging.cs" Link="PortableUpdateStaging.cs" />
+  <Compile Include="../../src/SquadDock.Windows/Desktop/PortableFixedApplyStore.cs" Link="PortableFixedApplyStore.cs" />
+  <Compile Include="../../src/SquadDock.Windows/Desktop/PortableQualificationPreparation.cs" Link="PortableQualificationPreparation.cs" />
+  <Compile Include="../../src/SquadDock.Windows/Desktop/PortableHealthProcess.cs" Link="PortableHealthProcess.cs" />
+  <Compile Include="../../src/SquadDock.Windows/Desktop/PortableOfflineHealth.cs" Link="PortableOfflineHealth.cs" />
+ </ItemGroup>
+</Project>

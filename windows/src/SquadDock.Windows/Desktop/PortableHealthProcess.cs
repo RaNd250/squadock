@@ -104,13 +104,18 @@ internal static class PortableHealthProcess
         string system=Environment.GetFolderPath(Environment.SpecialFolder.System,Environment.SpecialFolderOption.DoNotVerify);
         string windows=Path.GetDirectoryName(system)??throw new IOException("System path unavailable.");
         string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string roaming=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         string temp=Path.Combine(local,"Temp");
-        if(string.IsNullOrWhiteSpace(local)||!Path.IsPathFullyQualified(local)||!Directory.Exists(local)||
+        if(string.IsNullOrWhiteSpace(profile)||!Path.IsPathFullyQualified(profile)||!Directory.Exists(profile)||
+            string.IsNullOrWhiteSpace(local)||!Path.IsPathFullyQualified(local)||!Directory.Exists(local)||
             !Path.IsPathFullyQualified(system)||!Path.IsPathFullyQualified(windows)||!Directory.Exists(temp)||
             (File.GetAttributes(temp)&FileAttributes.ReparsePoint)!=0)throw new IOException("Ordinary local temp unavailable.");
         var vars=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase)
         {["SystemRoot"]=windows,["WINDIR"]=windows,["PATH"]=system,["TEMP"]=temp,["TMP"]=temp,
-            ["SystemDrive"]=Path.GetPathRoot(windows)!.TrimEnd('\\'),["LOCALAPPDATA"]=local};
+            ["SystemDrive"]=Path.GetPathRoot(windows)!.TrimEnd('\\'),["LOCALAPPDATA"]=local,["USERPROFILE"]=profile};
+        // Actual known-folder values only, no inherited arbitrary environment.
+        if(!string.IsNullOrWhiteSpace(roaming)&&Path.IsPathFullyQualified(roaming)&&Directory.Exists(roaming))vars["APPDATA"]=roaming;
         return string.Join("\0",vars.Select(v=>v.Key+"="+v.Value))+"\0\0";
     }
     private static ProcessInfo CreateSuspended(string image,string? fixedArgument,bool offline)

@@ -64,6 +64,11 @@ Require(!Directory.Exists(root)&&!File.Exists(root),"disposable fixed portable r
 string self=Environment.ProcessPath??throw new InvalidOperationException("No QA apphost.");
 if(Path.GetFileNameWithoutExtension(self).Equals("dotnet",StringComparison.OrdinalIgnoreCase))
     throw new InvalidOperationException("Run the generated QA apphost, not dotnet DLL.");
+// A fresh disposable Windows profile may not yet have its ordinary
+// per-user Temp folder. Create only that standard folder as its owner.
+string temp=Path.Combine(local,"Temp");
+Directory.CreateDirectory(temp);
+Require((File.GetAttributes(temp)&FileAttributes.ReparsePoint)==0,"ordinary fixture profile Temp");
 Directory.CreateDirectory(app);
 var files=new List<(string Path,FileStream Lease,byte[] Hash)>();
 try

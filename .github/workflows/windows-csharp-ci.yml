@@ -4,12 +4,16 @@ on:
   push:
     paths:
       - 'windows/**'
+      - 'scripts/build-payload-inventory.py'
+      - 'scripts/test-build-payload-inventory.py'
       - 'docs/csharp-port.md'
       - 'native/chiaki-party/squadbridge.h'
       - '.github/workflows/windows-csharp-ci.yml'
   pull_request:
     paths:
       - 'windows/**'
+      - 'scripts/build-payload-inventory.py'
+      - 'scripts/test-build-payload-inventory.py'
       - 'docs/csharp-port.md'
       - 'native/chiaki-party/squadbridge.h'
       - '.github/workflows/windows-csharp-ci.yml'
@@ -115,6 +119,15 @@ jobs:
               break
             }
           }
+
+      - name: Generate exact app-only package inventory (unsigned QA, no automatic apply)
+        shell: pwsh
+        run: |
+          python.exe scripts/test-build-payload-inventory.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $out = Join-Path $env:RUNNER_TEMP 'squaddock-windows-qa'
+          python.exe scripts/build-payload-inventory.py $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Native bridge load and signed-out status smoke (offline)
         shell: pwsh

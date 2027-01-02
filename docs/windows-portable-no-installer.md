@@ -96,3 +96,24 @@ process can prepare exact inert B then voluntarily exit, and distinct fixed
 normal maintenance can perform the real rename/journal transaction with actual
 bounded inert health job; success/failure rollback cases run on separate fresh
 normal-account roots. Production dispatch and automatic CanApply remain off.
+
+### Disabled normal-user handoff source
+
+The separate fixed-root dispatcher is not enabled. The normal app may offer an
+apply confirmation only when the explicit runtime gate and verified current
+enrolled portable layout are both eligible. It uses a one-shot current-user
+named pipe with kernel-reported peer PIDs, held actual normal app/maintenance
+process handles, matching owner/session and exact reviewed fixed executable,
+and canonical challenge binding to the prepared journal. The helper independently
+revalidates immutable source through the GitHub API and the complete held
+closure, requires the final consent frame, clean EOF and the original app's
+actual voluntary normal exit zero within 45 seconds. It never force-closes the
+client or runs elevated. Unknown result leaves Pending blocked for explicit
+inspection; do not silently retry or clear state. If the UI observes changed
+party/session/idle state after the final intent, it must leave the app open
+through the helper's bounded wait, and only then allow unrelated normal close.
+Normal startup contains a gate wired behind the same disabled runtime flag.
+Preparation is still for the first enrolled baseline only; future terminal
+journal rotation needs its own reviewed retention policy. Actual native
+handoff, maintenance bootstrap/health and real product integration remain
+qualification requirements, not released behavior.

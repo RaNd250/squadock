@@ -31,6 +31,11 @@ public static class Program
             return SelfTest.Run();
         }
 
+        // A qualified fixed portable app must verify its enrolled/terminal
+        // exact closure before normal startup. Disabled until native qualification;
+        // existing Program Files and unrelated portable builds are not adopted.
+        if (PortableRuntimeActivation.Enabled && !PortableQualificationPreparation.MayStartFixedPortable()) return 6;
+
         // A separate unchecked Finish checkbox runs only this narrow registration
         // command as the original user. It never initializes WinUI/PSN or starts
         // capture. Inno may fall back to an elevated token; refuse that path.

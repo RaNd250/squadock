@@ -182,14 +182,14 @@ internal static class PortableQualificationPreparation
         }
         finally{foreach(var d in dirs.AsEnumerable().Reverse())d.Handle.Dispose();}
     }
-    private static PortableFixedApplyStore.BootstrapReceipt ReadReceipt(PortableNativeStorage root,string sid)
+    internal static PortableFixedApplyStore.BootstrapReceipt ReadReceipt(PortableNativeStorage root,string sid)
     {
         using var file=root.OpenRead(Path.Combine(root.DirectoryPath,PortableFixedApplyStore.ReceiptName));byte[] bytes=PortableFixedApplyStore.ReadBounded(file,16384);
         var receipt=JsonSerializer.Deserialize<PortableFixedApplyStore.BootstrapReceipt>(bytes,Options)??throw new InvalidDataException("Portable receipt missing.");
         if(!bytes.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(receipt,Options))||receipt.InstallId==Guid.Empty||receipt.OwnerSid!=sid||!Digest(receipt.MaintenanceExeSha256))
             throw new UnauthorizedAccessException("Exact portable bootstrap receipt unavailable.");return receipt;
     }
-    private static PortableStartupAnchor ReadAnchor(PortableNativeStorage root)
+    internal static PortableStartupAnchor ReadAnchor(PortableNativeStorage root)
     {using var file=root.OpenRead(Path.Combine(root.DirectoryPath,PortableFixedApplyStore.AnchorName));return PortableStartupAnchorCodec.Decode(PortableFixedApplyStore.ReadBounded(file,PortableStartupAnchorCodec.MaxBytes));}
     private static void WriteNew(PortableNativeStorage root,string name,byte[] bytes)
     {
@@ -206,19 +206,21 @@ internal static class PortableQualificationPreparation
             throw new Win32Exception(Marshal.GetLastWin32Error(),"Portable pending anchor durable replacement failed.");
         if(ReadAnchor(root)!=pending)throw new IOException("Portable pending anchor readback differs.");
     }
-    private static void RequireNames(PortableNativeStorage root,IEnumerable<string> names)
+    internal static void RequireNames(PortableNativeStorage root,IEnumerable<string> names)
     {
         root.Verify();var exact=names.ToHashSet(StringComparer.Ordinal);var seen=new HashSet<string>(StringComparer.Ordinal);
         foreach(string path in Directory.EnumerateFileSystemEntries(root.DirectoryPath))
             if(seen.Count>=exact.Count||!seen.Add(Path.GetFileName(path)))throw new InvalidDataException("Unexpected fixed portable root content.");
         if(!seen.SetEquals(exact))throw new InvalidDataException("Fixed portable root contains missing or unexpected entries.");
     }
-    private sealed class HeldMaintenance(string path,string sid,SafeFileHandle dir,PortableNativeStorage.FileIdentity dirId,FileStream file,PortableNativeStorage.FileIdentity fileId):IDisposable
+    internal sealed class HeldMaintenance(string path,string sid,SafeFileHandle dir,PortableNativeStorage.FileIdentity dirId,FileStream file,PortableNativeStorage.FileIdentity fileId):IDisposable
     {
-        internal void Verify(){PortableNativeStorage.VerifyOwnedDirectory(dir,path,dirId,sid);PortableNativeStorage.VerifyOwnedTreeFile(file.SafeFileHandle,Path.Combine(path,PortableFixedApplyStore.MaintenanceExe),fileId,sid);}
+        internal string ExecutablePath=>Path.Combine(path,PortableFixedApplyStore.MaintenanceExe);
+        internal void Verify(){PortableNativeStorage.VerifyOwnedDirectory(dir,path,dirId,sid);PortableNativeStorage.VerifyOwnedTreeFile(file.SafeFileHandle,ExecutablePath,fileId,sid);
+            if(!Directory.EnumerateFileSystemEntries(path).Select(Path.GetFileName).SequenceEqual([PortableFixedApplyStore.MaintenanceExe]))throw new InvalidDataException("Portable maintenance closure changed.");}
         public void Dispose(){file.Dispose();dir.Dispose();}
     }
-    private static HeldMaintenance OpenMaintenance(PortableNativeStorage root,PortableFixedApplyStore.BootstrapReceipt receipt,string sid,CancellationToken ct)
+    internal static HeldMaintenance OpenMaintenance(PortableNativeStorage root,PortableFixedApplyStore.BootstrapReceipt receipt,string sid,CancellationToken ct)
     {
         string path=Path.Combine(root.DirectoryPath,PortableFixedApplyStore.MaintenanceName);
         var dir=PortableNativeStorage.PinOwnedDirectory(path,sid,out var dirId);FileStream? file=null;

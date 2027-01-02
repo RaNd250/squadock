@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SquadDock.Core\SquadDock.Core.csproj" />
+    <Compile Include="..\..\src\SquadDock.Windows\Desktop\PortableHealthProcess.cs" Link="PortableHealthProcess.cs" />
+  </ItemGroup>
+</Project>

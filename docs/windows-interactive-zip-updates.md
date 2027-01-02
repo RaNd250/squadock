@@ -2,10 +2,10 @@
 
 Startup checks remain read-only and optional, independent of Launch Squadock
 with Windows. The update notice displays the newest public Windows release
-version, plain release notes, and the canonical release page. In-app preparation
-is available only for an immutable full ZIP with a verified release asset digest
+version, plain release notes, and the canonical release page. In-app beta preparation
+is available only for an immutable full beta ZIP with a verified release asset digest
 and immutable source tag commit provided by the release identity policy. A
-mutable/missing-digest release is view-only. A GitHub digest is not a publisher
+mutable/missing-digest release (or a stable release in this beta-only path) is view-only. A GitHub digest is not a publisher
 signature: the UI explicitly discloses this distinction.
 
 The user must first click Prepare app update and affirmatively choose Download

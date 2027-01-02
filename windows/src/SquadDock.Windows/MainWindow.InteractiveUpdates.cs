@@ -74,11 +74,21 @@ public sealed partial class MainWindow
         return InteractiveUpdateIdlePolicy.IsIdle(evidence);
     }
 
+    private static bool CanPrepareNotice(InteractiveReleaseNotice? notice)=>notice is {CanDownload:true,BetaNumber:not null};
+    private static bool NormalUpdateContext()
+    {
+#if SQUADDOCK_QA_FIXTURE
+        return true;
+#else
+        return Environment.UserInteractive&&Environment.Is64BitOperatingSystem&&Environment.Is64BitProcess&&Program.VerifiedUnelevatedToken();
+#endif
+    }
+
     private void PublishInteractiveUpdateState()
     {
         if(!_interactiveUpdateInitialized||_windowClosed)return;
         bool idle=IsInteractiveUpdateIdle();
-        PrepareVerifiedUpdateButton.IsEnabled=_interactiveRelease?.CanDownload==true&&_verifiedArchive is null&&!_interactiveUpdateBusy&&idle;
+        PrepareVerifiedUpdateButton.IsEnabled=CanPrepareNotice(_interactiveRelease)&&_verifiedArchive is null&&!_interactiveUpdateBusy&&idle;
         if(_interactiveUpdateBusy&&!idle)CancelInteractiveUpdate();
     }
 
@@ -97,13 +107,15 @@ public sealed partial class MainWindow
         _updateReleasePage=notice?.ReleasePage;
         if(notice is null){UpdateStatusText.Text="No newer public Windows app release found.";return;}
         string message=ReleaseLabel(notice)+" is available on GitHub. "+
-            (notice.CanDownload?"An immutable full ZIP is eligible for explicit download and verification.":"This release is view-only: immutable ZIP identity and digest are not available.");
+            (CanPrepareNotice(notice)?"An immutable full ZIP is eligible for explicit download and verification.":
+                notice.CanDownload?"This stable release is view-only in the beta ZIP preparation path.":
+                "This release is view-only: immutable ZIP identity and digest are not available.");
         UpdateStatusText.Text=message;
         UpdateReleasePageButton.Visibility=Visibility.Visible;
         UpdateNoticeBanner.Message=message;UpdateNoticeBanner.IsOpen=startup;
         VerifiedUpdateNotes.Text=notice.ReleaseNotes;
         VerifiedUpdateNotes.Visibility=string.IsNullOrWhiteSpace(notice.ReleaseNotes)?Visibility.Collapsed:Visibility.Visible;
-        PrepareVerifiedUpdateButton.Visibility=notice.CanDownload?Visibility.Visible:Visibility.Collapsed;
+        PrepareVerifiedUpdateButton.Visibility=CanPrepareNotice(notice)?Visibility.Visible:Visibility.Collapsed;
         PublishInteractiveUpdateState();
     }
     private void ResetVerifiedUpdateNotice()
@@ -123,7 +135,8 @@ public sealed partial class MainWindow
 
     private async void PrepareVerifiedUpdate_Click(object sender,RoutedEventArgs e)
     {
-        if(_interactiveRelease is not {CanDownload:true} notice||_interactiveUpdateBusy||!IsInteractiveUpdateIdle())return;
+        if(_interactiveRelease is not {CanDownload:true,BetaNumber:not null} notice||_interactiveUpdateBusy||!IsInteractiveUpdateIdle())return;
+        if(!NormalUpdateContext()){UpdateStatusText.Text="ZIP preparation requires a normal interactive x64 Windows user. No app changes.";return;}
         _interactiveUpdateBusy=true;_interactiveUpdateSession=CurrentUpdateSession();
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(_updateLifetime.Token);
         lifetime.CancelAfter(TimeSpan.FromMinutes(10));_interactiveUpdateCancellation=lifetime;
@@ -155,7 +168,7 @@ public sealed partial class MainWindow
             RevealVerifiedUpdateButton.Visibility=Visibility.Visible;
             UpdateStatusText.Text=lifetime.IsCancellationRequested
                 ?"Verified ZIP was saved, but update preparation was cancelled. No app changes."
-                :"Complete application ZIP and payload inventory verified. App unchanged. Automatic app-only apply is unavailable until a qualified portable maintenance component is present; Program Files will not be modified.";
+                :$"Complete application ZIP and payload inventory verified ({staged.Inspection.Files.Count()} files). App unchanged. Automatic app-only apply is unavailable until a qualified portable maintenance component is present; Program Files will not be modified.";
 #endif
         }
         catch(OperationCanceledException){if(!_windowClosed)UpdateStatusText.Text="App update preparation cancelled. No app changes.";}

@@ -6,6 +6,7 @@ on:
       - 'windows/**'
       - 'scripts/build-payload-inventory.py'
       - 'scripts/test-build-payload-inventory.py'
+      - 'scripts/build-portable-update-fixture.py'
       - 'docs/csharp-port.md'
       - 'native/chiaki-party/squadbridge.h'
       - '.github/workflows/windows-csharp-ci.yml'
@@ -14,6 +15,7 @@ on:
       - 'windows/**'
       - 'scripts/build-payload-inventory.py'
       - 'scripts/test-build-payload-inventory.py'
+      - 'scripts/build-portable-update-fixture.py'
       - 'docs/csharp-port.md'
       - 'native/chiaki-party/squadbridge.h'
       - '.github/workflows/windows-csharp-ci.yml'
@@ -127,6 +129,17 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $out = Join-Path $env:RUNNER_TEMP 'squaddock-windows-qa'
           python.exe scripts/build-payload-inventory.py $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Verify the actual app-only portable ZIP through the updater parser (offline, no apply)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'squaddock-windows-qa'
+          $version = '${{ steps.publish.outputs.version }}'
+          $zip = Join-Path $env:RUNNER_TEMP "Squadock-$version-Windows-x64-UNSIGNED-BETA.zip"
+          python.exe scripts/build-portable-update-fixture.py $out $zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/tests/Squadock.PortablePayload.Qa/Squadock.PortablePayload.Qa.csproj -c Release -- $zip $version $env:GITHUB_SHA
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Native bridge load and signed-out status smoke (offline)

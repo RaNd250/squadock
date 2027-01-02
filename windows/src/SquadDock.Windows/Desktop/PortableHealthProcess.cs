@@ -23,6 +23,12 @@ internal static class PortableHealthProcess
     // or rollback may proceed while an actual health child might still run.
     private sealed record Uncertain(SafeProcessHandle Process,SafeWaitHandle Thread,SafeWaitHandle? Job,object ClosureOwner);
     private static Uncertain? _uncertain;
+    // Safe QA category only: no identity, file path, token, process arguments
+    // or exception message. Not emitted automatically in the app.
+    private static string _lastDiagnostic="not-run",_childProofDiagnostic="not-checked";
+    internal static string LastDiagnostic=>Volatile.Read(ref _lastDiagnostic);
+    private static void Diagnostic(string phase,Exception? error=null)=>Volatile.Write(ref _lastDiagnostic,
+        phase+(error is null?"":":"+error.GetType().Name+(error is Win32Exception w?":win32="+w.NativeErrorCode:"")));
     internal static bool HasUnconfirmed=>Volatile.Read(ref _uncertain) is not null;
     internal static string Argument(TestKind kind)=>kind switch
     {TestKind.Managed=>"--self-test",TestKind.Native=>"--self-test-native",_=>throw new UnauthorizedAccessException("Unknown offline health test.")};
@@ -89,15 +95,23 @@ internal static class PortableHealthProcess
     {
         try
         {
-            if(process.IsInvalid||process.IsClosed||GetProcessId(process)!=expectedPid||
-                WaitForSingleObject(process,0)!=WaitTimeout||!ProcessIdToSessionId(expectedPid,out uint session)||session!=owner.Session)
-                return false;
+            _childProofDiagnostic="process-object";
+            if(process.IsInvalid||process.IsClosed||GetProcessId(process)!=expectedPid||WaitForSingleObject(process,0)!=WaitTimeout)return false;
+            _childProofDiagnostic="process-session";
+            if(!ProcessIdToSessionId(expectedPid,out uint session)||session!=owner.Session)return false;
+            _childProofDiagnostic="process-image";
             var name=new StringBuilder(32768);uint size=(uint)name.Capacity;
-            if(!QueryFullProcessImageNameW(process,0,name,ref size)||!string.Equals(name.ToString(),image,StringComparison.OrdinalIgnoreCase)||
-                !OpenProcessToken(process,8,out var token))return false;
-            using(token)return NormalToken(token,owner.Sid,owner.Session);
+            if(!QueryFullProcessImageNameW(process,0,name,ref size)||!string.Equals(name.ToString(),image,StringComparison.OrdinalIgnoreCase))return false;
+            _childProofDiagnostic="process-token-open";
+            if(!OpenProcessToken(process,8,out var token)){_childProofDiagnostic+=":win32="+Marshal.GetLastWin32Error();return false;}
+            using(token)
+            {
+                _childProofDiagnostic="process-normal-owner-token";
+                if(!NormalToken(token,owner.Sid,owner.Session))return false;
+                _childProofDiagnostic="verified";return true;
+            }
         }
-        catch(Exception){return false;}
+        catch(Exception ex){_childProofDiagnostic=ex.GetType().Name;return false;}
     }
     private static string CleanEnvironment()
     {
@@ -141,30 +155,38 @@ internal static class PortableHealthProcess
     internal static async Task<PortableHealthResult> RunOfflineAsync(string exactClosureImage,TestKind kind,
         object closureOwner,Func<SafeProcessHandle?,CancellationToken,bool> boundary,CancellationToken ct=default)
     {
-        if(!await Single.WaitAsync(0,ct).ConfigureAwait(false))return PortableHealthResult.Unconfirmed;
+        if(!await Single.WaitAsync(0,ct).ConfigureAwait(false)){Diagnostic("busy");return PortableHealthResult.Unconfirmed;}
         SafeProcessHandle? process=null;SafeWaitHandle? thread=null,job=null;
         uint pid=0;bool resumed=false,stopped=false,assigned=false;
+        string phase="resolve-fixed-image";
         try
         {
-            if(HasUnconfirmed)return PortableHealthResult.Unconfirmed;
-            string image=FixedExecutable();var owner=CurrentNormalOwner();
+            if(HasUnconfirmed){Diagnostic("prior-unconfirmed");return PortableHealthResult.Unconfirmed;}
+            string image=FixedExecutable();phase="current-normal-owner";var owner=CurrentNormalOwner();
+            phase="pre-create-boundary";
             if(!string.Equals(image,exactClosureImage,StringComparison.OrdinalIgnoreCase)||
-                !RequireBoundary(image,boundary,null,ct))return PortableHealthResult.FailedAndStopped;
-            job=CreateJobObjectW(IntPtr.Zero,null);
+                !RequireBoundary(image,boundary,null,ct)){Diagnostic(phase);return PortableHealthResult.FailedAndStopped;}
+            phase="create-private-job";job=CreateJobObjectW(IntPtr.Zero,null);
             if(job.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error());
             VerifyJob(job);if(ActiveCount(job)!=0)throw new UnauthorizedAccessException("Private health job not empty.");
-            var pi=CreateSuspended(image,Argument(kind),offline:true);pid=pi.ProcessId;
+            phase="create-suspended-child";var pi=CreateSuspended(image,Argument(kind),offline:true);pid=pi.ProcessId;
             process=new SafeProcessHandle(pi.Process,true);thread=new SafeWaitHandle(pi.Thread,true);
-            if(thread.IsInvalid||!Uninherited(process)||!Uninherited(thread)||!ExactChild(process,pid,image,owner))throw new UnauthorizedAccessException("Suspended offline health identity changed.");
-            if(!AssignProcessToJobObject(job,process))throw new Win32Exception(Marshal.GetLastWin32Error());
-            assigned=true;
-            if(!RequireBoundary(image,boundary,process,ct)||!ExactChild(process,pid,image,owner)||
-                !IsProcessInJob(process,job,out bool member)||!member||ActiveCount(job)!=1)
-                throw new UnauthorizedAccessException("Offline health boundary changed.");
+            phase="suspended-child-handle";
+            if(thread.IsInvalid||!Uninherited(process)||!Uninherited(thread))throw new UnauthorizedAccessException("Suspended offline health handles changed.");
+            phase="suspended-child-proof";
+            if(!ExactChild(process,pid,image,owner)){phase+=":"+_childProofDiagnostic;throw new UnauthorizedAccessException("Suspended offline health identity changed.");}
+            phase="assign-private-job";if(!AssignProcessToJobObject(job,process))throw new Win32Exception(Marshal.GetLastWin32Error());
+            assigned=true;phase="suspended-boundary";
+            if(!RequireBoundary(image,boundary,process,ct))throw new UnauthorizedAccessException("Offline health boundary changed.");
+            phase="suspended-child-reverify";
+            if(!ExactChild(process,pid,image,owner)){phase+=":"+_childProofDiagnostic;throw new UnauthorizedAccessException("Offline health child changed.");}
+            phase="job-membership";
+            if(!IsProcessInJob(process,job,out bool member)||!member||ActiveCount(job)!=1)throw new UnauthorizedAccessException("Offline health job changed.");
             VerifyJob(job);ct.ThrowIfCancellationRequested();
-            resumed=true; // attempt itself means no later forced termination
+            phase="resume-fixed-child";resumed=true; // attempt itself means no later forced termination
             if(ResumeThread(thread)!=1)throw new Win32Exception(Marshal.GetLastWin32Error());
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            phase="wait-complete-job";
             while(true)
             {
                 timeout.Token.ThrowIfCancellationRequested();
@@ -172,15 +194,21 @@ internal static class PortableHealthProcess
                 if(wait==0&&ActiveCount(job)==0)
                 {
                     VerifyJob(job);stopped=true;
-                    bool healthy=GetExitCodeProcess(process,out uint exit)&&exit==0&&RequireBoundary(image,boundary,null,timeout.Token);
+                    phase="root-exit-code";
+                    if(!GetExitCodeProcess(process,out uint exit)){Diagnostic(phase,new Win32Exception(Marshal.GetLastWin32Error()));return PortableHealthResult.FailedAndStopped;}
+                    if(exit!=0){Diagnostic(phase+":"+exit);return PortableHealthResult.FailedAndStopped;}
+                    phase="post-drain-boundary";
+                    bool healthy=RequireBoundary(image,boundary,null,timeout.Token);
+                    Diagnostic(healthy?"healthy":phase);
                     return healthy?PortableHealthResult.Healthy:PortableHealthResult.FailedAndStopped;
                 }
                 if(wait is not (0 or WaitTimeout))throw new IOException("Offline health process state unknown.");
                 await Task.Delay(100,timeout.Token).ConfigureAwait(false);
             }
         }
-        catch(Exception)
+        catch(Exception error)
         {
+            Diagnostic(phase,error);
             if(process is not null&&!process.IsInvalid)
             {
                 try

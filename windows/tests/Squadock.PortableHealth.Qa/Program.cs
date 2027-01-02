@@ -99,20 +99,20 @@ try
     }
     File.WriteAllText(control,"success");
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Managed,owner,Boundary)==PortableHealthResult.Healthy,
-        "actual fixed normal-user managed inert health");
+        "actual fixed normal-user managed inert health ("+PortableHealthProcess.LastDiagnostic+")");
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Native,owner,Boundary)==PortableHealthResult.Healthy,
-        "actual fixed normal-user native inert health");
+        "actual fixed normal-user native inert health ("+PortableHealthProcess.LastDiagnostic+")");
     File.WriteAllText(control,"fail");
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Native,owner,Boundary)==PortableHealthResult.FailedAndStopped,
-        "nonzero root exit with drained job is failed-and-stopped");
+        "nonzero root exit with drained job is failed-and-stopped ("+PortableHealthProcess.LastDiagnostic+")");
     File.WriteAllText(control,"drain");var watch=Stopwatch.StartNew();
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Native,owner,Boundary)==PortableHealthResult.Healthy&&watch.Elapsed>=TimeSpan.FromSeconds(1),
-        "root exit does not bypass complete child-job drain");
+        "root exit does not bypass complete child-job drain ("+PortableHealthProcess.LastDiagnostic+")");
     bool blockedChild=false;
     bool RejectSuspended(Microsoft.Win32.SafeHandles.SafeProcessHandle? child,CancellationToken ct)
     {if(child is not null){blockedChild=true;return false;}return Boundary(null,ct);}
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Managed,owner,RejectSuspended)==PortableHealthResult.FailedAndStopped&&blockedChild,
-        "pre-resume boundary rejection stops only the exact never-resumed fixture child");
+        "pre-resume boundary rejection stops only the exact never-resumed fixture child ("+PortableHealthProcess.LastDiagnostic+")");
     Require(await PortableHealthProcess.RelaunchApprovedAsync(image,false,owner,Boundary)==PortableHealthProcess.RelaunchResult.Declined,
         "no explicit relaunch approval means no launch");
     SafeProcessHandle? relaunched=null;
@@ -135,7 +135,7 @@ try
     bool TriggerCancellation(Microsoft.Win32.SafeHandles.SafeProcessHandle? child,CancellationToken ct)
     {bool okay=Boundary(child,ct);if(child is not null&&okay)cancel.CancelAfter(TimeSpan.FromMilliseconds(1000));return okay;}
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Native,owner,TriggerCancellation,cancel.Token)==PortableHealthResult.Unconfirmed,
-        "resumed health cancellation is unconfirmed, no forced termination");
+        "resumed health cancellation is unconfirmed, no forced termination ("+PortableHealthProcess.LastDiagnostic+")");
     Require(PortableHealthProcess.HasUnconfirmed,"uncertain native handles retained");
     Require(await PortableHealthProcess.RunOfflineAsync(image,PortableHealthProcess.TestKind.Managed,owner,Boundary)==PortableHealthResult.Unconfirmed,
         "no retry while previous health child may be running");

@@ -65,3 +65,34 @@ This source is not activated or dispatched. The portable initial bootstrap and
 staging/maintenance launcher integration, native standard-user test with actual
 PE/runtime/held process tree, startup guard and restart/recovery QA remain gates.
 Do not enable CanApply or advertise automatic update until these pass.
+
+## Qualification preparation APIs
+
+`PortableQualificationPreparation.BootstrapReviewedAsync` creates the
+positively absent fixed normal-user portable root from an explicitly approved
+held immutable baseline ZIP plus separately independently reviewed standalone
+maintenance executable stream/SHA256. It creates private ordinary exact paths,
+extracts every expected member with locally generated ZoneId=3, verifies actual
+full app closure/PE and maintenance exact x64 product, writes exact receipt and
+distinct Enrolled startup anchor. It never launches either executable, overwrites
+existing folders or changes Program Files. Unknown residue blocks future use.
+
+`PrepareReviewedAsync` runs only from the actual fixed enrolled portable App
+process and explicitly approved verified newer ZIP, exact initial receipt and
+anchor, current whole app closure and reviewed maintenance. It serializes
+normal-owner preparations, creates only exact new target directory/members,
+retains ZoneId=3, revalidates immutable source and exact whole target. Pending
+anchor is durable **before** Prepared journal; no current file changes and no
+automatic launcher. `MayStartFixedPortable()` is the unwired actual startup gate:
+nonfixed Program Files/other paths unaffected; fixed App requires complete exact
+enrolled or terminal anchor/journal relationship and app closure, no pending,
+extra files, missing state or active maintenance. Prepared/previous/rejected
+copies cannot start as current app.
+
+These ports are available for manually approved disposable qualification with
+actual normal account and inert exact A/B x64 app PE resources. The initial QA
+host can bootstrap from reviewed inert ZIP A, the actual installed inert A
+process can prepare exact inert B then voluntarily exit, and distinct fixed
+normal maintenance can perform the real rename/journal transaction with actual
+bounded inert health job; success/failure rollback cases run on separate fresh
+normal-account roots. Production dispatch and automatic CanApply remain off.

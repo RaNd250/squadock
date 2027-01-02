@@ -100,6 +100,20 @@ internal sealed class PortableStagedDownload:IDisposable
     internal PortableStagedDownload(InteractiveReleaseNotice notice,PortablePayloadInspection inspection,PortableNativeStorage storage,
         FileStream archive,FileStream zone,PortableNativeStorage.FileIdentity identity,byte[] zoneBytes,string path)
     {Notice=notice;Inspection=inspection;_storage=storage;_archive=archive;_zone=zone;_identity=identity;_zoneBytes=zoneBytes;ArchivePath=path;}
+    // Only the already verified held ZIP, no caller source/remote path.
+    // Qualification preparation supplies exclusive create-new output streams.
+    internal PortablePayloadInspection ExtractVerified(Func<string,Stream> createNew,CancellationToken ct)
+    {
+        lock(_gate)
+        {
+            if(_disposed)throw new ObjectDisposedException(nameof(PortableStagedDownload));
+            _storage.Verify();_storage.RequireFileIdentity(_archive.SafeFileHandle,ArchivePath,_identity);_storage.VerifyZone(_zone,ArchivePath,_identity,_zoneBytes);
+            _archive.Position=0;var actual=PortablePayloadArchive.Inspect(_archive,Inspection.Proof.Release,createNew,ct);
+            if(actual.Proof!=Inspection.Proof||!actual.Files.SequenceEqual(Inspection.Files)||!actual.Directories.SequenceEqual(Inspection.Directories))
+                throw new CryptographicException("Held approved portable archive changed.");
+            return actual;
+        }
+    }
     internal void RevealInExplorer()
     {
         lock(_gate)
@@ -178,7 +192,9 @@ internal sealed class PortableNativeStorage:IDisposable
     }
     // Only the fixed already-provisioned normal-owner portable root; never
     // adopt an arbitrary extracted folder, Program Files or Squadock user data.
-    internal static PortableNativeStorage OpenFixedPortableRoot(string sid)
+    internal static PortableNativeStorage CreateFixedPortableRoot(string sid)=>OpenOrCreateFixedPortableRoot(sid,true);
+    internal static PortableNativeStorage OpenFixedPortableRoot(string sid)=>OpenOrCreateFixedPortableRoot(sid,false);
+    private static PortableNativeStorage OpenOrCreateFixedPortableRoot(string sid,bool createNew)
     {
         string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
         if(string.IsNullOrWhiteSpace(local)||!Path.IsPathFullyQualified(local)||local.StartsWith(@"\",StringComparison.Ordinal))
@@ -192,6 +208,7 @@ internal sealed class PortableNativeStorage:IDisposable
             var parents=new Stack<string>();for(DirectoryInfo? d=new(local);d is not null;d=d.Parent)parents.Push(d.FullName);
             foreach(string parent in parents)held.Add(Pin(parent,false));
             if(!TrustedParent(ReadAcl(held[^1].Handle),sid))throw new UnauthorizedAccessException("Portable root parent has unexpected write authority.");
+            if(createNew)CreateDirectoryNew(root,PrivateSddl(sid,true)); // positive native create-new; refuse pre-existing
             held.Add(Pin(root,true));
             var result=new PortableNativeStorage(root,sid,held);result.Verify();return result;
         }
@@ -205,6 +222,38 @@ internal sealed class PortableNativeStorage:IDisposable
     }
     internal static void VerifyOwnedDirectory(SafeFileHandle h,string path,FileIdentity id,string sid)
     {VerifyOrdinary(h,path,id,true,false);if(!ExactPrivate(ReadAcl(h),sid,true))throw new UnauthorizedAccessException("Portable directory ACL differs.");}
+    internal static SafeFileHandle CreateOwnedSubdirectory(string path,string sid,out FileIdentity id)
+    {CreateDirectoryNew(path,PrivateSddl(sid,true));return PinOwnedDirectory(path,sid,out id);}
+    internal static FileStream CreateOwnedTreeFile(string path,string sid,out FileIdentity id)
+    {
+        IntPtr sd=Descriptor(PrivateSddl(sid,false));
+        try
+        {
+            var sa=new SA{Length=Marshal.SizeOf<SA>(),Descriptor=sd};
+            var h=CreateFileSecure(path,0xC0020000,0,ref sa,1,0x80200000,IntPtr.Zero);
+            if(h.IsInvalid){int e=Marshal.GetLastWin32Error();h.Dispose();throw new Win32Exception(e,"Portable managed file create-new refused.");}
+            try{id=Identity(h);VerifyOwnedTreeFile(h,path,id,sid);return new DurableOwnedFileStream(h);}catch{h.Dispose();throw;}
+        }finally{_=LocalFree(sd);}
+    }
+    private sealed class DurableOwnedFileStream(SafeFileHandle h):FileStream(h,FileAccess.ReadWrite,65536,false)
+    {
+        protected override void Dispose(bool disposing)
+        {try{if(disposing&&CanWrite)Flush(true);}finally{base.Dispose(disposing);}}
+    }
+    internal static void MarkOwnedInternetZone(string path,string sid,FileIdentity id,byte[] zone)
+    {
+        using(var file=OpenOwnedTreeFile(path,sid,out var before))
+            if(before!=id)throw new UnauthorizedAccessException("Portable managed file changed before Internet mark.");
+        using(var mark=new FileStream(path+":Zone.Identifier",FileMode.CreateNew,FileAccess.Write,FileShare.None))
+        {mark.Write(zone);mark.Flush(true);}
+        using var check=OpenOwnedTreeFile(path,sid,out var after);
+        if(after!=id)throw new UnauthorizedAccessException("Portable managed file changed after Internet mark.");
+        using var zoneRead=new FileStream(path+":Zone.Identifier",FileMode.Open,FileAccess.Read,FileShare.Read);
+        VerifyOrdinary(zoneRead.SafeFileHandle,path+":Zone.Identifier",id,false,true);
+        if(!ExactPrivate(ReadAcl(zoneRead.SafeFileHandle),sid,false)||zoneRead.Length!=zone.Length)throw new UnauthorizedAccessException("Portable managed Internet mark changed.");
+        byte[] actual=new byte[zone.Length];zoneRead.ReadExactly(actual);
+        if(!actual.AsSpan().SequenceEqual(zone))throw new UnauthorizedAccessException("Portable managed Internet mark changed.");
+    }
     internal static FileStream OpenOwnedTreeFile(string path,string sid,out FileIdentity identity)
     {
         var h=CreateFileW(path,0x80020000,1,IntPtr.Zero,3,0x00200000,IntPtr.Zero);

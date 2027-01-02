@@ -36,9 +36,7 @@ fixed root; never real Squadock, no PSN, audio, browser, network or installer.
 
 ```powershell
 dotnet build windows/tests/Squadock.PortableHealth.Qa
-$env:SQUADOCK_DISPOSABLE_PORTABLE_QA='1'
-& windows/tests/Squadock.PortableHealth.Qa/bin/Debug/net8.0-windows/Squadock.PortableHealth.Qa.exe --disposable-test ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
-Remove-Item Env:SQUADOCK_DISPOSABLE_PORTABLE_QA
+& windows/tests/Squadock.PortableHealth.Qa/bin/Debug/net8.0-windows/Squadock.PortableHealth.Qa.exe --disposable-test ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) --confirm-disposable-vm
 ```
 
 Exit 77 is explicit BLOCKED (no actual normal interactive token), not a pass.
@@ -67,3 +65,9 @@ two fixed commands in addition to the native store's real maintenance/journal/
 all-session boundary. It retains no arbitrary path/command API. The store owns
 the closure and retains it on Unconfirmed. ProductionQualified remains false
 until independently qualified real portable transaction/health/rollback runs.
+
+The hosted alternate-credential launcher deliberately does not customize the
+child process Environment collection. Its fresh normal-user loaded profile and
+actual Windows known folders are used; fixture explicitly checks LocalAppData
+is under that real existing user profile and refuses any empty/relative/fallback
+root. No write permission is granted to the CI harness itself.

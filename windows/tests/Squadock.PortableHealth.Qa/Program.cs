@@ -8,7 +8,19 @@ using SquadDock.Core.Updates;
 using SquadDock.Windows.Desktop;
 
 if(!OperatingSystem.IsWindows())return 99;
-string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SquadockPortable");
+// Do not accept an empty/fallback/caller working-directory root. The
+// genuine newly loaded user profile supplies the actual Windows known folder.
+string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+if(string.IsNullOrWhiteSpace(local)||string.IsNullOrWhiteSpace(profile)||!Path.IsPathFullyQualified(local)||
+    !Path.IsPathFullyQualified(profile)||!Directory.Exists(local)||!Directory.Exists(profile)||
+    !string.Equals(Path.GetFullPath(local),local,StringComparison.OrdinalIgnoreCase)||
+    !local.StartsWith(Path.TrimEndingDirectorySeparator(profile)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+{
+    Console.Error.WriteLine("BLOCKED: actual loaded fixture LocalAppData unavailable; no fallback.");
+    return 77;
+}
+string root=Path.Combine(local,"SquadockPortable");
 string app=Path.Combine(root,"App"),image=Path.Combine(app,"Squadock.Windows.exe");
 string control=Path.Combine(root,"FixtureControl.txt");
 bool exactChild=string.Equals(Environment.ProcessPath,image,StringComparison.OrdinalIgnoreCase);
@@ -34,7 +46,7 @@ if(exactChild)
     if(args.Length==0)return 0; // inert voluntary relaunch
     return 99;
 }
-if(args.Length!=2||args[0]!="--disposable-test"||Environment.GetEnvironmentVariable("SQUADOCK_DISPOSABLE_PORTABLE_QA")!="1")return 99;
+if(args.Length!=3||args[0]!="--disposable-test"||args[2]!="--confirm-disposable-vm")return 99;
 using(var identity=WindowsIdentity.GetCurrent())
     if(identity.User?.Value!=args[1])return 77; // exact fresh fixture owner, never admin substitute
 static void Require(bool good,string description)

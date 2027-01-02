@@ -42,7 +42,10 @@ try {
     $psi.LoadUserProfile = $true
     $psi.ArgumentList.Add('--disposable-test')
     $psi.ArgumentList.Add($sid)
-    $psi.Environment['SQUADOCK_DISPOSABLE_PORTABLE_QA']='1'
+    $psi.ArgumentList.Add('--confirm-disposable-vm')
+    # Deliberately never access/populate ProcessStartInfo.Environment:
+    # alternate-credential logon must receive its own real loaded profile
+    # environment, not this administrative launcher environment.
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     # .NET uses the normal Windows logon API, not a forged/restricted admin token.

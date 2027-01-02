@@ -31,8 +31,8 @@ internal static class PortableHealthProcess
     {
         if(!OperatingSystem.IsWindows()||!Environment.Is64BitOperatingSystem||!Environment.Is64BitProcess)
             throw new PlatformNotSupportedException("Native x64 Windows required.");
-        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
-        if(string.IsNullOrWhiteSpace(local)||!Path.IsPathFullyQualified(local)||local.StartsWith(@"\\",StringComparison.Ordinal)||
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if(string.IsNullOrWhiteSpace(local)||!Directory.Exists(local)||!Path.IsPathFullyQualified(local)||local.StartsWith(@"\\",StringComparison.Ordinal)||
             !string.Equals(Path.GetFullPath(local),local,StringComparison.OrdinalIgnoreCase)||
             new DriveInfo(Path.GetPathRoot(local)!).DriveType!=DriveType.Fixed)
             throw new UnauthorizedAccessException("Fixed local application root unavailable.");
@@ -103,9 +103,10 @@ internal static class PortableHealthProcess
     {
         string system=Environment.GetFolderPath(Environment.SpecialFolder.System,Environment.SpecialFolderOption.DoNotVerify);
         string windows=Path.GetDirectoryName(system)??throw new IOException("System path unavailable.");
-        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string temp=Path.Combine(local,"Temp");
-        if(!Path.IsPathFullyQualified(system)||!Path.IsPathFullyQualified(windows)||!Directory.Exists(temp)||
+        if(string.IsNullOrWhiteSpace(local)||!Path.IsPathFullyQualified(local)||!Directory.Exists(local)||
+            !Path.IsPathFullyQualified(system)||!Path.IsPathFullyQualified(windows)||!Directory.Exists(temp)||
             (File.GetAttributes(temp)&FileAttributes.ReparsePoint)!=0)throw new IOException("Ordinary local temp unavailable.");
         var vars=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase)
         {["SystemRoot"]=windows,["WINDIR"]=windows,["PATH"]=system,["TEMP"]=temp,["TMP"]=temp,

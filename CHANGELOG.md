@@ -1,5 +1,11 @@
 # Squadock changelog
 
+## 2027.1.13.0 — Windows consolidated QA candidate (unreleased, unsigned)
+
+- Retain the published Beta 6 chat, party, voice, account, startup checks, installer finish options and support link without changing the existing native PSN bridge.
+- Add a separate disabled-by-default verified-beta automatic-update setting, clearly unavailable without independently trusted release key, protected enrollment and qualified interactive update/recovery. The normal read-only startup check and manual GitHub release page remain available. No automatic download, installation, forced restart, production key or enrollment is enabled in the normal candidate.
+- Protected updater development and disposable fixture evidence remain in draft PR #43. Hosted build/installer tests are offline and synthetic; actual ordinary-UAC upgrade/recovery acceptance remains outstanding. This candidate is not a public release or a replacement for published Beta 6.
+
 ## 2027.1.12.0 — [Windows Beta 6 (published, unsigned)](https://github.com/RaNd250/squadock/releases/tag/v2027.1.12.0-beta.6)
 
 - Reorganize existing PSN conversations in a compact grouped/direct sidebar, selected-message timeline with real sender/timestamps and provider avatars, and separate active voice-party controls. Preserve selected thread, draft and bounded in-memory history through tab switches; refresh only while the chat view is visible, back off on failures and never automatically resend. Sign-out/account changes clear the cache.

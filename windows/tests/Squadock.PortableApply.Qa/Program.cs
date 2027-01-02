@@ -120,7 +120,7 @@ internal static class Program
             var reviewed=Journal();Require(reviewed.Phase==PortableApplyPhase.Prepared,"Expected durable Prepared transaction.");
             var target=new Fixture(args[1],false);using var transport=Client(target);var approved=(await transport.ProbeAsync(A))!;
             var result=await PortableFixedApplyStore.ApplyReviewedAsync(transport,approved,reviewed,true,PortableOfflineHealth.ProbeAsync);
-            Require(target.BinaryRequests==0,"Maintenance unexpectedly downloaded another ZIP.");Console.WriteLine("Actual native fixed apply result: "+result);
+            Require(target.BinaryRequests==0,"Maintenance unexpectedly downloaded another ZIP.");Console.WriteLine("Actual native fixed apply result: "+result+"; offline health phase="+PortableHealthProcess.LastDiagnostic);
             return result switch{PortableApplyResult.Completed=>0,PortableApplyResult.RolledBack=>10,_=>20};
 #else
             if(args.Length!=4||args[0]!="--qa-scenario"||args[2] is not ("success" or "rollback"))return 2;

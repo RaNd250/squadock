@@ -61,35 +61,9 @@ internal static class PortableHealthProcess
         if(!Environment.UserInteractive)throw new UnauthorizedAccessException("Interactive normal user required.");
         using var identity=WindowsIdentity.GetCurrent();using var process=Process.GetCurrentProcess();
         string sid=identity.User?.Value??"";uint session=checked((uint)process.SessionId);
-        if(session==0||!NormalToken(identity.AccessToken,sid,session))
+        if(session==0||!PortableNormalTokenProof.Verify(process.SafeHandle,sid,session))
             throw new UnauthorizedAccessException("Current primary normal owner unavailable.");
         return new Owner(sid,session);
-    }
-    private static bool NormalToken(SafeAccessTokenHandle token,string sid,uint session)
-    {
-        try
-        {
-            if(token.IsClosed||token.IsInvalid||session==0||!CanonicalOwnerSid(sid))return false;
-            using var identity=new WindowsIdentity(token.DangerousGetHandle());
-            return identity.User?.Value==sid&&!identity.IsSystem&&!identity.IsAnonymous&&identity.IsAuthenticated&&
-                !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)&&
-                TokenValue(token,8)==1&&TokenValue(token,12)==session&&TokenValue(token,20)==0&&TokenValue(token,29)==0;
-        }
-        catch(Exception){return false;}
-    }
-    private static bool CanonicalOwnerSid(string sid)
-    {
-        var fields=sid.Split('-');
-        return fields.Length==8&&fields[0]=="S"&&fields[1]=="1"&&
-            ((fields[2]=="5"&&fields[3]=="21")||(fields[2]=="12"&&fields[3]=="1"))&&
-            fields.Skip(4).All(x=>uint.TryParse(x,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var n)&&
-                x==n.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    }
-    private static uint TokenValue(SafeAccessTokenHandle token,int field)
-    {
-        if(!GetTokenInformation(token,field,out uint value,4,out uint bytes)||bytes!=4)
-            throw new Win32Exception(Marshal.GetLastWin32Error());
-        return value;
     }
     private static bool ExactChild(SafeProcessHandle process,uint expectedPid,string image,Owner owner)
     {
@@ -102,14 +76,10 @@ internal static class PortableHealthProcess
             _childProofDiagnostic="process-image";
             var name=new StringBuilder(32768);uint size=(uint)name.Capacity;
             if(!QueryFullProcessImageNameW(process,0,name,ref size)||!string.Equals(name.ToString(),image,StringComparison.OrdinalIgnoreCase))return false;
-            _childProofDiagnostic="process-token-open";
-            if(!OpenProcessToken(process,8,out var token)){_childProofDiagnostic+=":win32="+Marshal.GetLastWin32Error();return false;}
-            using(token)
-            {
-                _childProofDiagnostic="process-normal-owner-token";
-                if(!NormalToken(token,owner.Sid,owner.Session))return false;
-                _childProofDiagnostic="verified";return true;
-            }
+            _childProofDiagnostic="process-normal-owner-token";
+            if(!PortableNormalTokenProof.Verify(process,owner.Sid,owner.Session,out var diagnostic))
+            { _childProofDiagnostic+=":"+diagnostic;return false; }
+            _childProofDiagnostic="verified";return true;
         }
         catch(Exception ex){_childProofDiagnostic=ex.GetType().Name;return false;}
     }
@@ -291,8 +261,6 @@ internal static class PortableHealthProcess
     [StructLayout(LayoutKind.Sequential)] private struct JobBasicLimits{public long PerProcess,PerJob;public uint Flags;public UIntPtr Min,Max;public uint Active;public UIntPtr Affinity;public uint Priority,Scheduling;}
     [StructLayout(LayoutKind.Sequential)] private struct JobIo{public ulong ReadCount,WriteCount,OtherCount,ReadBytes,WriteBytes,OtherBytes;}
     [StructLayout(LayoutKind.Sequential)] private struct JobExtendedLimits{public JobBasicLimits Basic;public JobIo Io;public UIntPtr ProcessMem,JobMem,PeakProcess,PeakJob;}
-    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool GetTokenInformation(SafeAccessTokenHandle token,int info,out uint value,uint size,out uint returned);
-    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool OpenProcessToken(SafeProcessHandle process,uint access,out SafeAccessTokenHandle token);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]private static extern bool CreateProcessW(string app,StringBuilder command,IntPtr processAttrs,IntPtr threadAttrs,[MarshalAs(UnmanagedType.Bool)]bool inherit,uint flags,IntPtr env,string cwd,ref StartupInfo startup,out ProcessInfo process);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process,uint flags,StringBuilder name,ref uint size);
     [DllImport("kernel32.dll",SetLastError=true)]private static extern uint GetProcessId(SafeProcessHandle handle);

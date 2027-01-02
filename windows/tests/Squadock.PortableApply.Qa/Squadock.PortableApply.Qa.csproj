@@ -19,6 +19,7 @@
   <Compile Include="../../src/SquadDock.Windows/Desktop/PortableFixedApplyStore.cs" Link="PortableFixedApplyStore.cs" />
   <Compile Include="../../src/SquadDock.Windows/Desktop/PortableQualificationPreparation.cs" Link="PortableQualificationPreparation.cs" />
   <Compile Include="../../src/SquadDock.Windows/Desktop/PortableHealthProcess.cs" Link="PortableHealthProcess.cs" />
+  <Compile Include="../../src/SquadDock.Windows/Desktop/PortableNormalTokenProof.cs" Link="PortableNormalTokenProof.cs" />
   <Compile Include="../../src/SquadDock.Windows/Desktop/PortableOfflineHealth.cs" Link="PortableOfflineHealth.cs" />
  </ItemGroup>
 </Project>

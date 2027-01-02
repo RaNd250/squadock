@@ -9,5 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SquadDock.Core\SquadDock.Core.csproj" />
     <Compile Include="..\..\src\SquadDock.Windows\Desktop\PortableHealthProcess.cs" Link="PortableHealthProcess.cs" />
+    <Compile Include="..\..\src\SquadDock.Windows\Desktop\PortableNormalTokenProof.cs" Link="PortableNormalTokenProof.cs" />
   </ItemGroup>
 </Project>

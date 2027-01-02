@@ -1,0 +1,26 @@
+name: Disposable portable handoff diagnostic (one success case)
+on:
+  push:
+    branches:
+      - test/windows-portable-actual-handoff-diagnostic-20270102
+    paths:
+      - '.github/qa/portable-handoff-diagnostic.ps1'
+      - '.github/workflows/windows-portable-handoff-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  one-authenticated-success:
+    if: github.ref == 'refs/heads/test/windows-portable-actual-handoff-diagnostic-20270102'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Observe actual normal-user handoff phases, never suppress Windows warnings
+        shell: pwsh
+        run: ./.github/qa/portable-handoff-diagnostic.ps1
